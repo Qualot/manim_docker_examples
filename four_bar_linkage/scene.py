@@ -1,5 +1,15 @@
 
 from manim import *
+import numpy as np
+
+
+def beta_acute(alpha: float) -> float:
+    """Compute coupled four-bar linkage angle beta from flexion angle alpha."""
+    return 2.0 * np.arctan(
+        ((3.0 - 2.0 * np.sqrt(2.0)) * np.sin(alpha))
+        / (1.0 - np.cos(alpha))
+    )
+
 
 class CrossedFourBar(Scene):
     def construct(self):
@@ -8,10 +18,10 @@ class CrossedFourBar(Scene):
 
         # Coordinate axes
         axes = Axes(
-            x_range=[-3, 3, 1],
-            y_range=[-1, 3, 1],
-            x_length=9,
-            y_length=6,
+            x_range=[-3, 5, 1],
+            y_range=[-1, 4, 1],
+            x_length=9.6,
+            y_length=6.0,
             tips=True,
             axis_config={"include_ticks": False}
         )
@@ -20,35 +30,188 @@ class CrossedFourBar(Scene):
             MathTex("x"), MathTex("y")
         )
 
-        # Joint coordinates
-        A = axes.c2p(-l / 2, 0)
-        B = axes.c2p( l / 2, 0)
-        C = axes.c2p(-l / 2, l)
-        D = axes.c2p( l / 2, l)
+        # Input angle
+        alpha = ValueTracker(PI / 4)
 
-        # Links: A -> B -> C -> D -> A
-        AB = Line(A, B, color=GRAY, stroke_width=6)
-        BC = Line(B, C, color=BLUE, stroke_width=6)
-        CD = Line(C, D, color=GREEN, stroke_width=6)
-        DA = Line(D, A, color=RED, stroke_width=6)
+        # Joint coordinates
+        def A():
+            return axes.c2p(-l / 2, 0)
+
+        def B():
+            return axes.c2p(l / 2, 0)
+
+        def C():
+            b = beta_acute(alpha.get_value())
+            return axes.c2p(
+                l / 2 - np.sqrt(2) * l * np.cos(b),
+                np.sqrt(2) * l * np.sin(b)
+            )
+
+        def D():
+            a = alpha.get_value()
+            return axes.c2p(
+                -l / 2 + np.sqrt(2) * l * np.cos(a),
+                np.sqrt(2) * l * np.sin(a)
+            )
+
+        # Links
+        AB = Line(
+            A(), B(), color=GRAY, stroke_width=6
+        )
+
+        BC = always_redraw(
+            lambda: Line(
+                B(), C(), color=BLUE, stroke_width=6
+            )
+        )
+
+        CD = always_redraw(
+            lambda: Line(
+                C(), D(), color=GREEN, stroke_width=6
+            )
+        )
+
+        DA = always_redraw(
+            lambda: Line(
+                D(), A(), color=RED, stroke_width=6
+            )
+        )
 
         links = VGroup(AB, BC, CD, DA)
 
         # Joints
-        joints = VGroup(
-            Dot(A), Dot(B), Dot(C), Dot(D)
-        )
+        joints = VGroup(*[
+            always_redraw(
+                lambda point=point: Dot(point())
+            )
+            for point in [A, B, C, D]
+        ])
 
         # Joint labels
-        labels = VGroup(
-            MathTex("A").next_to(A, DL),
-            MathTex("B").next_to(B, DR),
-            MathTex("C").next_to(C, UL),
-            MathTex("D").next_to(D, UR)
+        labels = VGroup(*[
+            always_redraw(
+                lambda name=name, point=point, direction=direction:
+                    MathTex(name).next_to(
+                        point(), direction, buff=0.15
+                    )
+            )
+            for name, point, direction in [
+                ("A", A, DL),
+                ("B", B, DR),
+                ("C", C, UL),
+                ("D", D, UR)
+            ]
+        ])
+
+        # Angle BAD
+        alpha_arc = always_redraw(
+            lambda: Arc(
+                radius=0.35,
+                start_angle=0,
+                angle=alpha.get_value(),
+                arc_center=A(),
+                color=RED
+            )
         )
 
-        # Animation
+        # Angle ABC
+        beta_arc = always_redraw(
+            lambda: Arc(
+                radius=0.30,
+                start_angle=PI - beta_acute(
+                    alpha.get_value()
+                ),
+                angle=beta_acute(alpha.get_value()),
+                arc_center=B(),
+                color=BLUE
+            )
+        )
+
+        # Angle labels
+        alpha_label = MathTex(r"\alpha", color=RED)
+        alpha_label.add_updater(
+            lambda m: m.move_to(
+                A() + 0.55 * np.array([
+                    np.cos(alpha.get_value() / 2),
+                    np.sin(alpha.get_value() / 2),
+                    0
+                ])
+            )
+        )
+
+        beta_label = MathTex(r"\beta", color=BLUE)
+        beta_label.add_updater(
+            lambda m: m.move_to(
+                B() + 0.50 * np.array([
+                    -np.cos(beta_acute(alpha.get_value()) / 2),
+                    np.sin(beta_acute(alpha.get_value()) / 2),
+                    0
+                ])
+            )
+        )
+
+        # Numerical angle display
+        alpha_value = DecimalNumber(
+            alpha.get_value() * 180 / PI,
+            num_decimal_places=2,
+            color=RED
+        )
+
+        alpha_value.add_updater(
+            lambda m: m.set_value(
+                alpha.get_value() * 180 / PI
+            )
+        )
+
+        beta_value = DecimalNumber(
+            beta_acute(alpha.get_value()) * 180 / PI,
+            num_decimal_places=2,
+            color=BLUE
+        )
+
+        beta_value.add_updater(
+            lambda m: m.set_value(
+                beta_acute(alpha.get_value()) * 180 / PI
+            )
+        )
+
+        alpha_display = VGroup(
+            MathTex(r"\alpha =", color=RED),
+            alpha_value,
+            MathTex(r"^\circ", color=RED)
+        ).arrange(RIGHT, buff=0.1)
+
+        beta_display = VGroup(
+            MathTex(r"\beta =", color=BLUE),
+            beta_value,
+            MathTex(r"^\circ", color=BLUE)
+        ).arrange(RIGHT, buff=0.1)
+
+        angle_display = VGroup(
+            alpha_display, beta_display
+        ).arrange(DOWN, aligned_edge=LEFT).to_corner(UL)
+
+        # Initial configuration
         self.play(Create(axes), Write(axis_labels))
-        self.play(Create(links), run_time=2)
-        self.play(FadeIn(joints), Write(labels))
-        self.wait(3)
+
+        self.add(
+            links,
+            joints,
+            labels,
+            alpha_arc,
+            beta_arc,
+            alpha_label,
+            beta_label,
+            angle_display
+        )
+
+        self.wait(1)
+
+        # Flexion: pi/4 -> pi/32
+        self.play(
+            alpha.animate.set_value(PI / 32),
+            run_time=8,
+            rate_func=linear
+        )
+
+        self.wait(2)
