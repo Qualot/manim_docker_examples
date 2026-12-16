@@ -10,6 +10,8 @@ def beta_acute(alpha: float) -> float:
         / (1.0 - np.cos(alpha))
     )
 
+def cosine_cycle(t):
+    return 0.5 * (1.0 - np.cos(TAU * t))
 
 class CrossedFourBar(Scene):
     def construct(self):
@@ -31,7 +33,10 @@ class CrossedFourBar(Scene):
         )
 
         # Input angle
-        alpha = ValueTracker(PI / 4)
+        alpha_min = PI / 32
+        alpha_max = PI / 4
+
+        alpha = ValueTracker(alpha_max)
 
         # Joint coordinates
         def A():
@@ -207,11 +212,11 @@ class CrossedFourBar(Scene):
 
         self.wait(1)
 
-        # Flexion: pi/4 -> pi/32
+
         self.play(
-            alpha.animate.set_value(PI / 32),
+            alpha.animate.set_value(alpha_min),
             run_time=8,
-            rate_func=linear
+            rate_func=cosine_cycle
         )
 
         self.wait(2)
