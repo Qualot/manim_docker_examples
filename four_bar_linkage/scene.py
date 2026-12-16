@@ -110,6 +110,25 @@ class CrossedFourBar(Scene):
         midpoint.set_z_index(3)
 
 
+        # Radius in coordinate units
+        R = 0.6 * l
+
+        # Convert radius to Manim scene units
+        R_scene = R * axes.x_axis.get_unit_size()
+
+        # Circle centered at M
+        circle_M = always_redraw(
+            lambda: Circle(
+                radius=R_scene,
+                color=PURPLE,
+                stroke_width=2.0,
+                stroke_opacity=0.8
+            ).move_to(M())
+        )
+
+        circle_M.set_z_index(-1)
+
+
         # Joints
         joints = VGroup(*[
             always_redraw(
@@ -257,7 +276,8 @@ class CrossedFourBar(Scene):
             beta_label,
             angle_display, 
             trajectory, 
-            midpoint
+            midpoint,
+            circle_M
         )
 
         self.wait(1)
