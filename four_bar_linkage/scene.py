@@ -133,26 +133,48 @@ class CrossedFourBar(Scene):
         )
 
         # Angle labels
-        alpha_label = MathTex(r"\alpha", color=RED)
+        # Angle label positions
+        def alpha_label_position():
+            a = alpha.get_value()
+
+            return A() + 0.65 * np.array([
+                np.cos(a / 2),
+                np.sin(a / 2),
+                0
+            ]) + 0.20 * UP
+
+
+        def beta_label_position():
+            b = beta_acute(alpha.get_value())
+
+            return B() + 0.60 * np.array([
+                -np.cos(b / 2),
+                np.sin(b / 2),
+                0
+            ])
+
+
+        # Alpha label
+        alpha_label = MathTex(
+            r"\alpha", color=RED
+        ).scale(0.8)
+
+        alpha_label.move_to(alpha_label_position())
+
         alpha_label.add_updater(
-            lambda m: m.move_to(
-                A() + 0.55 * np.array([
-                    np.cos(alpha.get_value() / 2),
-                    np.sin(alpha.get_value() / 2),
-                    0
-                ])
-            )
+            lambda m: m.move_to(alpha_label_position())
         )
 
-        beta_label = MathTex(r"\beta", color=BLUE)
+
+        # Beta label
+        beta_label = MathTex(
+            r"\beta", color=BLUE
+        ).scale(0.8)
+
+        beta_label.move_to(beta_label_position())
+
         beta_label.add_updater(
-            lambda m: m.move_to(
-                B() + 0.50 * np.array([
-                    -np.cos(beta_acute(alpha.get_value()) / 2),
-                    np.sin(beta_acute(alpha.get_value()) / 2),
-                    0
-                ])
-            )
+            lambda m: m.move_to(beta_label_position())
         )
 
         # Numerical angle display
