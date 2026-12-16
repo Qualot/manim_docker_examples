@@ -1,0 +1,10 @@
+services:
+  manim:
+    image: manimcommunity/manim:stable
+    working_dir: /workspace
+    user: "${HOST_UID}:${HOST_GID}"
+    volumes:
+      - .:/workspace
+    stdin_open: true
+    tty: true
+    command: sleep infinity
