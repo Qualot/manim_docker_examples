@@ -84,6 +84,32 @@ class CrossedFourBar(Scene):
 
         links = VGroup(AB, BC, CD, DA)
 
+
+        # Midpoint of CD
+        def M():
+            return (C() + D()) / 2.0
+
+
+        # Midpoint marker
+        midpoint = always_redraw(
+            lambda: Dot(
+                M(),
+                radius=0.055,
+                color=YELLOW
+            )
+        )
+
+        # Trajectory of M
+        trajectory = TracedPath(
+            midpoint.get_center,
+            stroke_color=YELLOW,
+            stroke_width=2.5
+        )
+
+        trajectory.set_z_index(1)
+        midpoint.set_z_index(3)
+
+
         # Joints
         joints = VGroup(*[
             always_redraw(
@@ -229,7 +255,9 @@ class CrossedFourBar(Scene):
             beta_arc,
             alpha_label,
             beta_label,
-            angle_display
+            angle_display, 
+            trajectory, 
+            midpoint
         )
 
         self.wait(1)
