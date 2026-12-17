@@ -619,7 +619,7 @@ class CrossedFourBar(ThreeDScene):
                 fill_opacity=0,
             )
 
-            # Rotate from the XY plane to the XZ plane
+            # Rotate from the XY plane to the YZ plane
             circle_3d.rotate(PI / 2, axis=UP)
 
             # Move to the specified center
