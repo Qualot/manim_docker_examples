@@ -572,6 +572,7 @@ class CrossedFourBar(ThreeDScene):
         # Keep the reference plane behind the mechanism
         self.add(ground)
 
+        # Move the camera to an fronttal view
         self.move_camera(
             phi=90 * DEGREES,
             theta=0,
@@ -738,6 +739,17 @@ class CrossedFourBar(ThreeDScene):
         self.wait(2)
 
 
+        # Move the camera to an oblique 3D view
+        self.move_camera(
+            phi=FINAL_PHI,
+            theta=FINAL_THETA,
+            zoom=FINAL_ZOOM,
+            frame_center=1.5 * OUT,
+            run_time=3,
+            rate_func=smooth,
+        )
+
+        self.wait(2)
 
 
         # Optional ambient camera rotation
