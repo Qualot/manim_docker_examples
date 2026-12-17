@@ -42,11 +42,16 @@ class CrossedFourBar(ThreeDScene):
         CIRCLE_OPACITY = 0.15
 
         # Coordinate axes
+        x_min, x_max = -7.5, 12.5
+        y_min, y_max = -2.5, 12.5
+
+        unit_scale = 0.48
+
         axes = Axes(
-            x_range=[-7.5, 12.5, 1],
-            y_range=[-2.5, 12.5, 1],
-            x_length=9.6,
-            y_length=6.0,
+            x_range=[x_min, x_max, 1],
+            y_range=[y_min, y_max, 1],
+            x_length=(x_max - x_min) * unit_scale,
+            y_length=(y_max - y_min) * unit_scale,
             tips=True,
             axis_config={"include_ticks": False}
         )
@@ -550,16 +555,18 @@ class CrossedFourBar(ThreeDScene):
 
         # Add the horizontal XY reference plane at z = 0
         ground = NumberPlane(
-            x_range=[-10, 10, 1],
-            y_range=[-6.5, 6.5, 1],
-            x_length=12,
-            y_length=9.6,
+            x_range=[-x_max, x_max, 1],
+            y_range=[-y_max, y_max, 1],
+            x_length=(x_max * 2) * unit_scale,
+            y_length=(y_max * 2) * unit_scale,
+            # z_range=[-1, 1, 1],
+            tips=True,
             background_line_style={
                 "stroke_color": GRAY,
                 "stroke_width": 1,
                 "stroke_opacity": 0.25,
             },
-            axis_config={"stroke_opacity": 0.5},
+            axis_config={"stroke_opacity": 0.5, "include_ticks": False},
         ).set_z_index(-3)
 
         # Keep the reference plane behind the mechanism
