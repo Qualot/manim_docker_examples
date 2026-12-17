@@ -891,6 +891,6 @@ class CrossedFourBar(ThreeDScene):
         self.add(condylar_solid)
         self.wait(2)
 
-        self.begin_ambient_camera_rotation(rate=0.15)
+        self.begin_ambient_camera_rotation(rate=0.6)
         self.wait(10)
         self.stop_ambient_camera_rotation()
