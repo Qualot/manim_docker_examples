@@ -669,90 +669,138 @@ class CrossedFourBar(ThreeDScene):
             stroke_width=3.0
         )
 
-        # Upper vertices of the polygon
-        P1 = unit * np.array([
-            x_condylar,
-            y_end,
-            z_condylar * 2
-        ])
-
-        P2 = unit * np.array([
-            x_condylar,
-            y_start,
-            z_condylar * 2
-        ])
-
-        # Closed polygon with a curved lower boundary
-        condylar_polygon = VMobject()
-
-        condylar_polygon.set_points(
-            condylar_arc.get_points().copy()
-        )
-
-        # Subdivide straight edges
-        N_LINE_POINTS = 100
-
-        line1_points = np.linspace(
-            condylar_arc.get_end(),
-            P1,
-            N_LINE_POINTS + 1
-        )[1:]
-
-        line2_points = np.linspace(
-            P1,
-            P2,
-            N_LINE_POINTS + 1
-        )[1:]
-
-        line3_points = np.linspace(
-            P2,
-            condylar_arc.get_start(),
-            N_LINE_POINTS + 1
-        )[1:]
-
-        condylar_polygon.add_points_as_corners(
-            np.vstack([
-                line1_points,
-                line2_points,
-                line3_points
-            ])
-        )
-
-        condylar_polygon.close_path()
-
-        condylar_polygon.set_stroke(
-            color=TEAL,
-            width=2.0
-        )
-
-        condylar_polygon.set_fill(
-            color=TEAL,
-            opacity=0.15
-        )
-
-        # Display the polygon
-        self.play(
-            Create(condylar_polygon),
-            run_time=2
-        )
-
+        # Draw the arc before changing the camera view
+        self.play(Create(condylar_arc), run_time=2)
         self.wait(2)
 
-
-        # Move the camera to an oblique 3D view
         self.move_camera(
-            phi=FINAL_PHI,
-            theta=FINAL_THETA,
-            zoom=FINAL_ZOOM,
-            frame_center=1.5 * OUT,
-            run_time=3,
-            rate_func=smooth,
+            phi=FINAL_PHI, theta=FINAL_THETA,
+            zoom=FINAL_ZOOM, frame_center=1.5 * OUT,
+            run_time=3, rate_func=smooth,
         )
-
         self.wait(2)
 
+        # Progressive spherical sweep (canal surface)
+        N_STEPS = 100
+        N_CIRCUMFERENCE = 64
+        CAP_RESOLUTION = (16, N_CIRCUMFERENCE)
+        SOLID_COLOR = TEAL
+        SOLID_OPACITY = 0.65
+        SPHERE_OPACITY = 0.30
+        SWEEP_RUN_TIME = 8
+        radius = r_arc * unit
+        M_ref_3d = unit * np.array([0., 0., l])
+        sphere_center_ref = unit * np.array([x_condylar, y_arc, z_arc])
 
-        # Optional ambient camera rotation
-        # self.begin_ambient_camera_rotation(rate=0.15)
-        # self.wait(10)
-        # self.stop_ambient_camera_rotation()
+        def theta_at(a):
+            b = beta_acute(a)
+            dx = -l + np.sqrt(2) * l * (np.cos(a) + np.cos(b))
+            dz = np.sqrt(2) * l * (np.sin(a) - np.sin(b))
+            return np.arctan2(dz, dx)
+
+        theta_ref = theta_at(alpha_max)
+
+        def transform_point(p, a):
+            x, z = midpoint_xy(a)
+            m = unit * np.array([x, 0., z])
+            angle = theta_at(a) - theta_ref
+            c, s = np.cos(angle), np.sin(angle)
+            rotation = np.array([[c, 0., -s], [0., 1., 0.], [s, 0., c]])
+            return m + rotation @ (p - M_ref_3d)
+
+        def sphere_center_at(a):
+            return transform_point(sphere_center_ref, a)
+
+        # Unit tangent in the direction of travel (decreasing alpha).
+        def tangent_at(a):
+            h = 1e-5
+            v = sphere_center_at(a - h) - sphere_center_at(a + h)
+            return v / np.linalg.norm(v)
+
+        def normal_at(a):
+            return np.cross(UP, tangent_at(a))
+
+        # The characteristic circle is perpendicular to the center trajectory.
+        def canal_point(a, v):
+            return sphere_center_at(a) + radius * (
+                np.cos(v) * UP + np.sin(v) * normal_at(a)
+            )
+
+        def make_surface(func, u_range, resolution, opacity=SOLID_OPACITY):
+            return Surface(
+                func, u_range=u_range, v_range=[0, TAU],
+                resolution=resolution,
+                checkerboard_colors=[SOLID_COLOR, SOLID_COLOR],
+                fill_opacity=opacity, stroke_width=0,
+            )
+
+        def make_cap(a, direction):
+            center = sphere_center_at(a)
+            tangent = tangent_at(a)
+            normal = normal_at(a)
+            return make_surface(
+                lambda u, v: center + radius * (
+                    direction * np.cos(u) * tangent
+                    + np.sin(u) * (np.cos(v) * UP + np.sin(v) * normal)
+                ),
+                [0, PI / 2], CAP_RESOLUTION,
+            )
+
+        # Show the original sphere only after the oblique camera transition.
+        condylar_sphere = Sphere(
+            radius=radius, resolution=(32, 48),
+            color=SOLID_COLOR, fill_opacity=SPHERE_OPACITY,
+            stroke_width=0,
+        ).move_to(sphere_center_ref)
+        self.play(FadeIn(condylar_sphere), run_time=2)
+        self.wait(1)
+
+        sweep_alpha = ValueTracker(alpha_max)
+        sweep_angles = np.linspace(alpha_max, alpha_min, N_STEPS + 1)
+        strips = VGroup(*[
+            make_surface(canal_point, [a1, a0], (1, N_CIRCUMFERENCE), 0)
+            for a0, a1 in zip(sweep_angles[:-1], sweep_angles[1:])
+        ])
+        start_cap = make_cap(alpha_max, -1)
+        end_cap = make_cap(alpha_min, 1)
+
+        # Keep the arc attached to the moving sphere by the same rigid motion.
+        arc_ref = condylar_arc.copy()
+        def update_arc(mob):
+            a = sweep_alpha.get_value()
+            mob.become(arc_ref.copy().rotate(
+                theta_at(a) - theta_ref, axis=-UP,
+                about_point=M_ref_3d,
+            ).shift(transform_point(M_ref_3d, a) - M_ref_3d))
+
+        def update_sphere(mob):
+            mob.move_to(sphere_center_at(sweep_alpha.get_value()))
+
+        # Reveal precomputed strips only once they have been traversed.
+        revealed = 0
+        def update_strips(mob):
+            nonlocal revealed
+            a = sweep_alpha.get_value()
+            while revealed < N_STEPS and a <= sweep_angles[revealed + 1] + 1e-9:
+                mob[revealed].set_fill(opacity=SOLID_OPACITY)
+                revealed += 1
+
+        condylar_sphere.add_updater(update_sphere)
+        condylar_arc.add_updater(update_arc)
+        strips.add_updater(update_strips)
+        self.add(start_cap, strips)
+        self.play(sweep_alpha.animate.set_value(alpha_min),
+                  run_time=SWEEP_RUN_TIME, rate_func=linear)
+
+        strips.update(0)
+        strips.clear_updaters()
+        condylar_sphere.clear_updaters()
+        condylar_arc.clear_updaters()
+        self.remove(condylar_sphere)
+        self.add(end_cap)
+        # This is the untrimmed canal surface, not a Boolean volume union.
+        condylar_solid = VGroup(start_cap, strips, end_cap)
+        self.wait(2)
+        self.begin_ambient_camera_rotation(rate=0.15)
+        self.wait(10)
+        self.stop_ambient_camera_rotation()
