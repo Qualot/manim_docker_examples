@@ -760,7 +760,7 @@ class CrossedFourBar(ThreeDScene):
         N_LINE_SWEEP = 10
         SOLID_COLOR = TEAL
         SOLID_OPACITY = 0.65
-        SWEEP_RUN_TIME = 8
+        SWEEP_RUN_TIME = 4
 
         M_ref_3d = unit * np.array([0.0, 0.0, l])
         condylar_polygon_ref = condylar_polygon.copy()
@@ -769,29 +769,35 @@ class CrossedFourBar(ThreeDScene):
             x, z = midpoint_xy(a)
             return unit * np.array([x, 0.0, z])
 
-        def theta_at(a):
-            b = beta_acute(a)
-            dx = -l + np.sqrt(2.0) * l * (np.cos(a) + np.cos(b))
-            dz = np.sqrt(2.0) * l * (np.sin(a) - np.sin(b))
-            return np.arctan2(dz, dx)
+        # Orientation of the normal plane of the trajectory
+        def sweep_theta(a):
+            dx, dz = midpoint_prime(a)
 
-        theta_ref = theta_at(alpha_max)
+            # Tangent angle in the XZ plane
+            return np.arctan2(-dz, -dx)
 
+        # Transform a reference point into the normal plane
         def transform_point(p, a):
-            angle = theta_at(a) - theta_ref
+            angle = sweep_theta(a)
             c, s = np.cos(angle), np.sin(angle)
+
             rotation = np.array([
                 [c, 0.0, -s],
                 [0.0, 1.0, 0.0],
                 [s, 0.0, c],
             ])
+
             return midpoint_3d(a) + rotation @ (p - M_ref_3d)
 
+        # Cross-section perpendicular to the trajectory
         def polygon_at(a):
             return (
                 condylar_polygon_ref.copy()
-                .rotate(theta_at(a) - theta_ref,
-                        axis=-UP, about_point=M_ref_3d)
+                .rotate(
+                    sweep_theta(a),
+                    axis=-UP,
+                    about_point=M_ref_3d
+                )
                 .shift(midpoint_3d(a) - M_ref_3d)
             )
 
