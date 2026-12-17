@@ -550,8 +550,8 @@ class CrossedFourBar(ThreeDScene):
 
         # Add the horizontal XY reference plane at z = 0
         ground = NumberPlane(
-            x_range=[-5, 5, 1],
-            y_range=[-4, 4, 1],
+            x_range=[-20, 20, 1],
+            y_range=[-12.5, 12.5, 1],
             x_length=12,
             y_length=9.6,
             background_line_style={
