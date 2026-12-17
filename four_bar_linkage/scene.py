@@ -149,6 +149,98 @@ class CrossedFourBar(Scene):
         # Reference geometry
         body_ref = body.copy()
 
+
+
+        # Derivative of beta with respect to alpha
+        def beta_prime(a):
+            k = 3.0 - 2.0 * np.sqrt(2.0)
+
+            return -k / (
+                np.sin(a / 2.0)**2
+                + k**2 * np.cos(a / 2.0)**2
+            )
+
+
+        # Center of the circle in coordinate units
+        def midpoint_xy(a):
+            b = beta_acute(a)
+
+            return l / np.sqrt(2.0) * np.array([
+                np.cos(a) - np.cos(b),
+                np.sin(a) + np.sin(b)
+            ])
+
+
+        # Derivative of the midpoint trajectory
+        def midpoint_prime(a):
+            b = beta_acute(a)
+            db = beta_prime(a)
+
+            return l / np.sqrt(2.0) * np.array([
+                -np.sin(a) + np.sin(b) * db,
+                np.cos(a) + np.cos(b) * db
+            ])
+
+
+        # Envelope on the AB side
+        def envelope_xy(a):
+            m = midpoint_xy(a)
+            tangent = midpoint_prime(a)
+
+            # Unit normal vector
+            normal = np.array([
+                -tangent[1],
+                tangent[0]
+            ])
+
+            normal /= np.linalg.norm(normal)
+
+            # Select the normal pointing toward AB
+            if normal[1] > 0:
+                normal = -normal
+
+            return m + R * normal
+
+
+        # Convert to Manim scene coordinates
+        def envelope_point(a):
+            x, y = envelope_xy(a)
+            return axes.c2p(x, y)
+
+
+        # Envelope curve
+        # envelope = ParametricFunction(
+        #     envelope_point,
+        #     t_range=[
+        #         alpha_min,
+        #         alpha_max,
+        #         0.0005
+        #     ],
+        #     color=TEAL,
+        #     stroke_width=3.0
+        # )
+
+        envelope = TracedPath(
+            lambda: envelope_point(alpha.get_value()),
+            stroke_color=TEAL,
+            stroke_width=3.0
+        )
+
+
+        envelope.set_z_index(2)
+
+        # Moving contact point
+        contact_point = always_redraw(
+            lambda: Dot(
+                envelope_point(alpha.get_value()),
+                radius=0.045,
+                color=TEAL
+            )
+        )
+
+        contact_point.set_z_index(4)
+
+
         # Follow the midpoint M
         # Rotation angle of link CD
         def theta():
@@ -323,7 +415,9 @@ class CrossedFourBar(Scene):
             angle_display, 
             trajectory, 
             midpoint,
-            body
+            contact_point,
+            body, 
+            envelope
         )
 
         self.wait(1)
