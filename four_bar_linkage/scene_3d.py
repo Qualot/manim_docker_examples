@@ -49,7 +49,7 @@ class CrossedFourBar(ThreeDScene):
         )
 
         axis_labels = axes.get_axis_labels(
-            MathTex("x"), MathTex("y")
+            MathTex("x"), MathTex("z")
         )
 
         # Input angle
