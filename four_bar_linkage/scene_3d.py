@@ -86,19 +86,19 @@ class CrossedFourBar(ThreeDScene):
 
         BC = always_redraw(
             lambda: Line(
-                B(), C(), color=BLUE, stroke_width=6
+                B(), C(), color=GRAY, stroke_width=6
             )
         )
 
         CD = always_redraw(
             lambda: Line(
-                C(), D(), color=GREEN, stroke_width=6
+                C(), D(), color=GRAY, stroke_width=6
             )
         )
 
         DA = always_redraw(
             lambda: Line(
-                D(), A(), color=RED, stroke_width=6
+                D(), A(), color=GRAY, stroke_width=6
             )
         )
 
