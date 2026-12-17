@@ -116,18 +116,64 @@ class CrossedFourBar(Scene):
         # Convert radius to Manim scene units
         R_scene = R * axes.x_axis.get_unit_size()
 
-        # Circle centered at M
-        circle_M = always_redraw(
-            lambda: Circle(
-                radius=R_scene,
-                color=PURPLE,
-                stroke_width=2.0,
-                stroke_opacity=0.8
-            ).move_to(M())
+        # Reference center at alpha = pi/4
+        M_ref = axes.c2p(0, l)
+
+        # Circle
+        circle = Circle(
+            radius=R_scene, 
+            stroke_width=0,
+            fill_opacity=1
+        ).move_to(M_ref)
+
+        # Rectangle (counterclockwise)
+        rectangle = Polygon(
+            axes.c2p(-R,     l),
+            axes.c2p( R / 2, l),
+            axes.c2p( R / 2, l + R * 1.5),
+            axes.c2p(-R,     l + R * 1.5),
+            stroke_width=0,
+            fill_opacity=1
         )
 
-        circle_M.set_z_index(-1)
+        # Boolean union
+        body = Union(
+            circle,
+            rectangle,
+            color=PURPLE,
+            stroke_width=2.0,
+            fill_color=PURPLE,
+            fill_opacity=0.08
+        )
 
+        # Reference geometry
+        body_ref = body.copy()
+
+        # Follow the midpoint M
+        # Rotation angle of link CD
+        def theta():
+            v = D() - C()
+            return np.arctan2(v[1], v[0])
+
+
+        # Rigid body motion
+        def update_body(mob):
+            mob.become(
+                body_ref.copy()
+                .rotate(
+                    theta(),
+                    about_point=M_ref
+                )
+                .shift(M() - M_ref)
+            )
+
+
+        body.add_updater(
+            update_body,
+            call_updater=True
+        )
+
+        body.set_z_index(-1)
 
         # Joints
         joints = VGroup(*[
@@ -277,7 +323,7 @@ class CrossedFourBar(Scene):
             angle_display, 
             trajectory, 
             midpoint,
-            circle_M
+            body
         )
 
         self.wait(1)
