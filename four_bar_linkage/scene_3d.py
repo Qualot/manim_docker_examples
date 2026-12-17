@@ -61,7 +61,7 @@ class CrossedFourBar(ThreeDScene):
         )
 
         # Input angle
-        alpha_min = PI / 32
+        alpha_min = PI / 256
         alpha_max = PI / 4
 
         alpha = ValueTracker(alpha_max)
@@ -501,7 +501,7 @@ class CrossedFourBar(ThreeDScene):
 
         self.play(
             phase.animate.set_value(1.0),
-            run_time=8,
+            run_time=4,
             rate_func=linear
         )
 
@@ -518,7 +518,7 @@ class CrossedFourBar(ThreeDScene):
         for mob in list(self.mobjects):
             mob.clear_updaters(recursive=True)
 
-        self.wait(2)
+        self.wait(1)
 
         # Group all visible planar geometry, excluding the fixed display
         mechanism = VGroup(
@@ -583,7 +583,7 @@ class CrossedFourBar(ThreeDScene):
         )
 
 
-        self.wait(2)
+        self.wait(1)
 
         # Dashed circles in planes parallel to the XZ plane
         # Radius in coordinate units
@@ -630,9 +630,6 @@ class CrossedFourBar(ThreeDScene):
             Create(dashed_circles),
             run_time=2,
         )
-
-        self.wait(2)
-
 
         # Internally tangent arc in the YZ plane
         unit = axes.x_axis.get_unit_size()
@@ -736,7 +733,7 @@ class CrossedFourBar(ThreeDScene):
             run_time=2
         )
 
-        self.wait(2)
+        self.wait(1)
 
 
         # Move the camera to an oblique 3D view
@@ -749,7 +746,7 @@ class CrossedFourBar(ThreeDScene):
             rate_func=smooth,
         )
 
-        self.wait(2)
+        self.wait(1)
 
 
         # ==========================================
@@ -889,7 +886,7 @@ class CrossedFourBar(ThreeDScene):
         self.remove(sweep_alpha, moving_polygon, start_cap, sweep_strips)
         condylar_solid = VGroup(start_cap, sweep_strips, end_cap)
         self.add(condylar_solid)
-        self.wait(2)
+        self.wait(1)
 
         self.begin_ambient_camera_rotation(rate=0.6)
         self.wait(10)
