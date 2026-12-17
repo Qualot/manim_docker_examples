@@ -1,4 +1,3 @@
-
 from manim import *
 import numpy as np
 
@@ -17,6 +16,19 @@ class CrossedFourBar(Scene):
     def construct(self):
 
         l = 2.0
+
+        # Visualization options
+        SHOW_MIDPOINT_TRACE = True
+        SHOW_FULL_ENVELOPE = False
+        SHOW_ENVELOPE_TRACE = True
+        SHOW_CONTACT_POINT = True
+        SHOW_CONTACT_NORMAL = True
+        SHOW_CIRCLE_FAMILY = True
+        PROGRESSIVE_CIRCLE_FAMILY = True
+
+        # Circle family settings
+        N_CIRCLES = 40
+        CIRCLE_OPACITY = 0.15
 
         # Coordinate axes
         axes = Axes(
@@ -208,26 +220,57 @@ class CrossedFourBar(Scene):
             return axes.c2p(x, y)
 
 
-        # Envelope curve
-        # envelope = ParametricFunction(
-        #     envelope_point,
-        #     t_range=[
-        #         alpha_min,
-        #         alpha_max,
-        #         0.0005
-        #     ],
-        #     color=TEAL,
-        #     stroke_width=3.0
-        # )
+        # Full analytical envelope
+        full_envelope = ParametricFunction(
+            envelope_point,
+            t_range=[alpha_min, alpha_max, 0.0005],
+            color=TEAL,
+            stroke_width=2.0
+        ).set_stroke(opacity=0.25)
+        full_envelope.set_z_index(1)
 
+        # Progressive envelope trace
         envelope = TracedPath(
             lambda: envelope_point(alpha.get_value()),
             stroke_color=TEAL,
             stroke_width=3.0
         )
-
-
         envelope.set_z_index(2)
+
+        # Circle family sampled uniformly in alpha
+        circle_family = VGroup()
+        alpha_samples = np.linspace(alpha_max, alpha_min, N_CIRCLES)
+        for a in alpha_samples:
+            x, y = midpoint_xy(a)
+            sample_circle = Circle(
+                radius=R_scene,
+                color=PURPLE,
+                stroke_width=2.0,
+                stroke_opacity=0 if PROGRESSIVE_CIRCLE_FAMILY else CIRCLE_OPACITY,
+                fill_opacity=0
+            ).move_to(axes.c2p(x, y))
+            circle_family.add(sample_circle)
+
+        circle_family.set_z_index(-2)
+        alpha_reached = alpha_max
+
+        def update_circle_family(mob):
+            nonlocal alpha_reached
+            alpha_reached = min(alpha_reached, alpha.get_value())
+            for a, sample_circle in zip(alpha_samples, mob):
+                if a >= alpha_reached - 1e-8:
+                    sample_circle.set_stroke(opacity=CIRCLE_OPACITY)
+
+        if PROGRESSIVE_CIRCLE_FAMILY:
+            circle_family.add_updater(update_circle_family, call_updater=True)
+
+        # Contact normal from the midpoint to the envelope
+        contact_normal = always_redraw(
+            lambda: DashedLine(
+                M(), envelope_point(alpha.get_value()),
+                color=TEAL, stroke_width=1.5, dash_length=0.06
+            ).set_z_index(2)
+        )
 
         # Moving contact point
         contact_point = always_redraw(
@@ -405,28 +448,48 @@ class CrossedFourBar(Scene):
         self.play(Create(axes), Write(axis_labels))
 
         self.add(
-            links,
-            joints,
-            labels,
-            alpha_arc,
-            beta_arc,
-            alpha_label,
-            beta_label,
-            angle_display, 
-            trajectory, 
-            midpoint,
-            contact_point,
-            body, 
-            envelope
+            body, links, joints, labels,
+            alpha_arc, beta_arc, alpha_label, beta_label,
+            angle_display, midpoint
         )
+
+        # Add optional visualization elements
+        if SHOW_MIDPOINT_TRACE:
+            self.add(trajectory)
+        if SHOW_FULL_ENVELOPE:
+            self.add(full_envelope)
+        if SHOW_ENVELOPE_TRACE:
+            self.add(envelope)
+        if SHOW_CONTACT_POINT:
+            self.add(contact_point)
+        if SHOW_CONTACT_NORMAL:
+            self.add(contact_normal)
+        if SHOW_CIRCLE_FAMILY:
+            self.add(circle_family)
 
         self.wait(1)
 
+        # Animate a separate phase tracker for a complete round trip
+        phase = ValueTracker(0.0)
+        alpha.add_updater(
+            lambda mob: mob.set_value(
+                alpha_max + (alpha_min - alpha_max)
+                * cosine_cycle(phase.get_value())
+            )
+        )
+        self.add(alpha)
+        self.bring_to_back(alpha)
 
         self.play(
-            alpha.animate.set_value(alpha_min),
+            phase.animate.set_value(1.0),
             run_time=8,
-            rate_func=cosine_cycle
+            rate_func=linear
         )
 
+        # Restore the initial angle and stop recording traces
+        alpha.clear_updaters()
+        alpha.set_value(alpha_max)
+        trajectory.clear_updaters()
+        envelope.clear_updaters()
+        circle_family.clear_updaters()
         self.wait(2)
