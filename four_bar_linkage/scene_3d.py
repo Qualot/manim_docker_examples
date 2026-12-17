@@ -25,7 +25,7 @@ class CrossedFourBar(ThreeDScene):
 
         # Link length in coordinate units
         l_orig = 10 #cm
-        l_scale = 0.2 # scale factor to convert cm to scene units
+        l_scale = 1.0 # scale factor to convert cm to scene units
         l = l_orig * l_scale
 
         # Visualization options
@@ -43,8 +43,8 @@ class CrossedFourBar(ThreeDScene):
 
         # Coordinate axes
         axes = Axes(
-            x_range=[-3, 5, 1],
-            y_range=[-1, 4, 1],
+            x_range=[-15, 25, 1],
+            y_range=[-5, 20, 1],
             x_length=9.6,
             y_length=6.0,
             tips=True,
