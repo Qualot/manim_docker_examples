@@ -572,16 +572,6 @@ class CrossedFourBar(ThreeDScene):
         # Keep the reference plane behind the mechanism
         self.add(ground)
 
-        # Move the camera to an oblique 3D view
-        # self.move_camera(
-        #     phi=FINAL_PHI,
-        #     theta=FINAL_THETA,
-        #     zoom=FINAL_ZOOM,
-        #     frame_center=1.5 * OUT,
-        #     run_time=3,
-        #     rate_func=smooth,
-        # )
-
         self.move_camera(
             phi=90 * DEGREES,
             theta=0,
@@ -641,6 +631,114 @@ class CrossedFourBar(ThreeDScene):
         )
 
         self.wait(2)
+
+
+        # Internally tangent arc in the YZ plane
+        unit = axes.x_axis.get_unit_size()
+
+        # Radius of the tangent circle in coordinate units
+        r_arc = 2.0 * r_condylar
+
+        # Center of the internally tangent circle
+        y_arc = 0.0
+        z_arc = z_condylar + np.sqrt(
+            (r_arc - r_condylar)**2 - y_condylar**2
+        )
+
+        # Range of the arc
+        y_start = -y_condylar - r_condylar / 2
+        y_end = y_condylar + r_condylar / 2
+
+        # Parametric representation of the lower arc
+        def condylar_arc_point(y):
+            z = z_arc - np.sqrt(
+                r_arc**2 - (y - y_arc)**2
+            )
+
+            return unit * np.array([
+                x_condylar,
+                y,
+                z
+            ])
+
+        condylar_arc = ParametricFunction(
+            condylar_arc_point,
+            t_range=[y_start, y_end, 0.01],
+            color=TEAL,
+            stroke_width=3.0
+        )
+
+        # Upper vertices of the polygon
+        P1 = unit * np.array([
+            x_condylar,
+            y_end,
+            z_condylar * 2
+        ])
+
+        P2 = unit * np.array([
+            x_condylar,
+            y_start,
+            z_condylar * 2
+        ])
+
+        # Closed polygon with a curved lower boundary
+        condylar_polygon = VMobject()
+
+        condylar_polygon.set_points(
+            condylar_arc.get_points().copy()
+        )
+
+        # Subdivide straight edges
+        N_LINE_POINTS = 100
+
+        line1_points = np.linspace(
+            condylar_arc.get_end(),
+            P1,
+            N_LINE_POINTS + 1
+        )[1:]
+
+        line2_points = np.linspace(
+            P1,
+            P2,
+            N_LINE_POINTS + 1
+        )[1:]
+
+        line3_points = np.linspace(
+            P2,
+            condylar_arc.get_start(),
+            N_LINE_POINTS + 1
+        )[1:]
+
+        condylar_polygon.add_points_as_corners(
+            np.vstack([
+                line1_points,
+                line2_points,
+                line3_points
+            ])
+        )
+
+        condylar_polygon.close_path()
+
+        condylar_polygon.set_stroke(
+            color=TEAL,
+            width=2.0
+        )
+
+        condylar_polygon.set_fill(
+            color=TEAL,
+            opacity=0.15
+        )
+
+        # Display the polygon
+        self.play(
+            Create(condylar_polygon),
+            run_time=2
+        )
+
+        self.wait(2)
+
+
+
 
         # Optional ambient camera rotation
         # self.begin_ambient_camera_rotation(rate=0.15)
