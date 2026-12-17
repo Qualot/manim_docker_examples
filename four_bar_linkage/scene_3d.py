@@ -23,7 +23,10 @@ class CrossedFourBar(ThreeDScene):
         FINAL_THETA = -45 * DEGREES
         FINAL_ZOOM = 0.8
 
-        l = 2.0
+        # Link length in coordinate units
+        l_orig = 10 #cm
+        l_scale = 0.2 # scale factor to convert cm to scene units
+        l = l_orig * l_scale
 
         # Visualization options
         SHOW_MIDPOINT_TRACE = True
@@ -570,6 +573,45 @@ class CrossedFourBar(ThreeDScene):
             frame_center=1.5 * OUT,
             run_time=3,
             rate_func=smooth,
+        )
+
+        self.wait(2)
+
+        # Dashed circles in planes parallel to the XZ plane
+        circle_centers = [
+            np.array((0, 1.5, 5.0)) * l_scale,
+            np.array((0, -1.5, 5.0)) * l_scale,
+        ]
+
+        dashed_circles = VGroup()
+
+        for center in circle_centers:
+            circle_3d = Circle(
+                radius=3.0 * l_scale,
+                color=WHITE,
+                stroke_width=2.0,
+                fill_opacity=0,
+            )
+
+            # Rotate from the XY plane to the XZ plane
+            circle_3d.rotate(PI / 2, axis=UP)
+
+            # Move to the specified center
+            circle_3d.move_to(center)
+
+            # Convert to a dashed circle
+            dashed_circle = DashedVMobject(
+                circle_3d,
+                num_dashes=60,
+                dashed_ratio=0.5,
+            )
+
+            dashed_circles.add(dashed_circle)
+
+        # Display the circles after the camera transition
+        self.play(
+            Create(dashed_circles),
+            run_time=2,
         )
 
         self.wait(2)
