@@ -24,7 +24,7 @@ class CrossedFourBar(ThreeDScene):
         FINAL_ZOOM = 0.8
 
         # Link length in coordinate units
-        l_orig = 10 #cm
+        l_orig = 5 #cm
         l_scale = 1.0 # scale factor to convert cm to scene units
         l = l_orig * l_scale
 
@@ -43,8 +43,8 @@ class CrossedFourBar(ThreeDScene):
 
         # Coordinate axes
         axes = Axes(
-            x_range=[-15, 25, 1],
-            y_range=[-5, 20, 1],
+            x_range=[-7.5, 12.5, 1],
+            y_range=[-2.5, 12.5, 1],
             x_length=9.6,
             y_length=6.0,
             tips=True,
@@ -550,8 +550,8 @@ class CrossedFourBar(ThreeDScene):
 
         # Add the horizontal XY reference plane at z = 0
         ground = NumberPlane(
-            x_range=[-20, 20, 1],
-            y_range=[-12.5, 12.5, 1],
+            x_range=[-10, 10, 1],
+            y_range=[-6.5, 6.5, 1],
             x_length=12,
             y_length=9.6,
             background_line_style={
@@ -578,16 +578,21 @@ class CrossedFourBar(ThreeDScene):
         self.wait(2)
 
         # Dashed circles in planes parallel to the XZ plane
+        # Radius in coordinate units
+        r_condylar = 3.0
+        # Convert radius to Manim scene units
+        r_condylar_scene = r_condylar * axes.x_axis.get_unit_size()
+
         circle_centers = [
-            np.array((0, 1.5, 5.0)) * l_scale,
-            np.array((0, -1.5, 5.0)) * l_scale,
+            np.array((0, 1.5, 5.0)) * axes.x_axis.get_unit_size(),
+            np.array((0, -1.5, 5.0)) * axes.x_axis.get_unit_size(),
         ]
 
         dashed_circles = VGroup()
 
         for center in circle_centers:
             circle_3d = Circle(
-                radius=3.0 * l_scale,
+                radius=r_condylar_scene,
                 color=WHITE,
                 stroke_width=2.0,
                 fill_opacity=0,
