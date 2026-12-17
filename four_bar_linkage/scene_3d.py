@@ -600,9 +600,13 @@ class CrossedFourBar(ThreeDScene):
         # Convert radius to Manim scene units
         r_condylar_scene = r_condylar * axes.x_axis.get_unit_size()
 
+        x_condylar = 0.0
+        y_condylar = 1.5
+        z_condylar = 5.0
+
         circle_centers = [
-            np.array((0, 1.5, 5.0)) * axes.x_axis.get_unit_size(),
-            np.array((0, -1.5, 5.0)) * axes.x_axis.get_unit_size(),
+            np.array((x_condylar, y_condylar, z_condylar)) * axes.x_axis.get_unit_size(),
+            np.array((x_condylar, -y_condylar, z_condylar)) * axes.x_axis.get_unit_size(),
         ]
 
         dashed_circles = VGroup()
