@@ -20,7 +20,7 @@ class CrossedFourBar(ThreeDScene):
     def construct(self):
 
         # Initial top-down camera view
-        self.set_camera_orientation(phi=0, theta=-90 * DEGREES)
+        self.set_camera_orientation(phi=0, theta=0 * DEGREES)
 
         # Final camera settings
         FINAL_PHI = 70 * DEGREES
@@ -544,9 +544,13 @@ class CrossedFourBar(ThreeDScene):
         z_label.move_to(axis_labels[1].get_center())
         axis_labels[1].become(z_label)
 
-        # Match the original front view before moving to the oblique view
-        self.set_camera_orientation(phi=90 * DEGREES, theta=-90 * DEGREES,
-                                    frame_center=-origin[0] * RIGHT - origin[1] * OUT)
+        # View from the positive X axis toward the origin
+        self.set_camera_orientation(
+            phi=90 * DEGREES,
+            theta=0,
+            gamma=0,
+            frame_center=-origin[0] * RIGHT - origin[1] * OUT
+        )
 
         # Add the horizontal XY reference plane at z = 0
         ground = NumberPlane(
@@ -571,7 +575,8 @@ class CrossedFourBar(ThreeDScene):
         # Move the camera to an fronttal view
         self.move_camera(
             phi=90 * DEGREES,
-            theta=0,
+            theta=-90 * DEGREES,
+            gamma=0,
             zoom=FINAL_ZOOM,
             frame_center=1.5 * OUT,
             run_time=3,
