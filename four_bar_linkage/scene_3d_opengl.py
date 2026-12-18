@@ -756,6 +756,7 @@ class CrossedFourBar(ThreeDScene):
         N_STEPS = 100
         N_ARC_POINTS = 60
         N_LINE_SWEEP = 10
+
         SOLID_COLOR = TEAL
         SOLID_OPACITY = 0.65
         SWEEP_RUN_TIME = 4
@@ -763,29 +764,31 @@ class CrossedFourBar(ThreeDScene):
         M_ref_3d = unit * np.array([0.0, 0.0, l])
         condylar_polygon_ref = condylar_polygon.copy()
 
+        # Midpoint trajectory in the XZ plane
         def midpoint_3d(a):
             x, z = midpoint_xy(a)
             return unit * np.array([x, 0.0, z])
 
-        # Orientation of the normal plane of the trajectory
+        # Orientation of the normal plane
         def sweep_theta(a):
             dx, dz = midpoint_prime(a)
-
-            # Tangent angle in the XZ plane
             return np.arctan2(-dz, -dx)
 
-        # Transform a reference point into the normal plane
+        # Transform a reference point
         def transform_point(p, a):
             angle = sweep_theta(a)
             c, s = np.cos(angle), np.sin(angle)
 
             rotation = np.array([
-                [c, 0.0, -s],
+                [c,   0.0, -s],
                 [0.0, 1.0, 0.0],
-                [s, 0.0, c],
+                [s,   0.0,  c],
             ])
 
-            return midpoint_3d(a) + rotation @ (p - M_ref_3d)
+            return (
+                midpoint_3d(a)
+                + rotation @ (p - M_ref_3d)
+            )
 
         # Cross-section perpendicular to the trajectory
         def polygon_at(a):
@@ -799,18 +802,27 @@ class CrossedFourBar(ThreeDScene):
                 .shift(midpoint_3d(a) - M_ref_3d)
             )
 
-        # Four boundary curves of the reference cross-section
+        # ==========================================
+        # Reference boundary curves
+        # ==========================================
+
         def lower_edge(t):
-            return condylar_arc_point(interpolate(y_start, y_end, t))
+            return condylar_arc_point(
+                interpolate(y_start, y_end, t)
+            )
 
         def right_edge(t):
-            return interpolate(condylar_arc_point(y_end), P1, t)
+            return interpolate(
+                condylar_arc_point(y_end), P1, t
+            )
 
         def upper_edge(t):
             return interpolate(P1, P2, t)
 
         def left_edge(t):
-            return interpolate(P2, condylar_arc_point(y_start), t)
+            return interpolate(
+                P2, condylar_arc_point(y_start), t
+            )
 
         edges = [
             (lower_edge, N_ARC_POINTS),
@@ -819,110 +831,310 @@ class CrossedFourBar(ThreeDScene):
             (left_edge, N_LINE_SWEEP),
         ]
 
-        # Precompute all sampled cross-sections on the CPU.
-        N_CHUNKS = 50
-        sweep_angles = np.linspace(alpha_max, alpha_min, N_STEPS + 1)
-        centers = np.array([midpoint_3d(a) for a in sweep_angles])
-        angles = np.array([sweep_theta(a) for a in sweep_angles])
-        c, s = np.cos(angles), np.sin(angles)
-        rotations = np.zeros((N_STEPS + 1, 3, 3))
-        rotations[:, 0, 0] = rotations[:, 2, 2] = c
-        rotations[:, 0, 2] = -s
-        rotations[:, 2, 0] = s
-        rotations[:, 1, 1] = 1
+        # ==========================================
+        # Vectorized sweep transformation
+        # ==========================================
 
-        edge_meshes = []
-        for edge, n in edges:
-            local = np.array([edge(t) for t in np.linspace(0, 1, n + 1)]) - M_ref_3d
-            edge_meshes.append(np.einsum("aij,pj->api", rotations, local)
-                               + centers[:, None, :])
+        def transform_grid(local, a):
+            a = np.asarray(a)
 
-        chunk_bounds = np.linspace(0, N_STEPS, N_CHUNKS + 1, dtype=int)
-        chunk_end_angles = sweep_angles[chunk_bounds[1:]]
-        sweep_strips = OpenGLGroup()
+            k = 3.0 - 2.0 * np.sqrt(2.0)
 
-        def make_surface(vertices):
-            # Reverse sweep axis to preserve the original surface winding.
-            vertices = vertices[::-1].copy()
-            nu, nv = np.array(vertices.shape[:2]) - 1
-
-            def uv_func(u, v):
-                # Extrapolate at boundaries for OpenGLSurface normal sampling.
-                i = int(np.clip(np.floor(u), 0, nu - 1))
-                j = int(np.clip(np.floor(v), 0, nv - 1))
-                du, dv = u - i, v - j
-                return ((1-du)*(1-dv)*vertices[i, j]
-                        + du*(1-dv)*vertices[i+1, j]
-                        + (1-du)*dv*vertices[i, j+1]
-                        + du*dv*vertices[i+1, j+1])
-
-            return OpenGLSurface(
-                uv_func=uv_func, u_range=(0, nu), v_range=(0, nv),
-                resolution=(nu + 1, nv + 1), color=SOLID_COLOR,
-                opacity=0.0,
+            b = 2.0 * np.arctan(
+                k / np.tan(a / 2.0)
             )
 
-        for i0, i1 in zip(chunk_bounds[:-1], chunk_bounds[1:]):
-            sweep_strips.add(OpenGLGroup(*[
-                make_surface(vertices[i0:i1+1]) for vertices in edge_meshes
-            ]))
+            db = -k / (
+                np.sin(a / 2.0)**2
+                + k**2 * np.cos(a / 2.0)**2
+            )
 
-        start_cap = polygon_at(alpha_max).set_fill(
-            SOLID_COLOR, opacity=SOLID_OPACITY
-        ).set_stroke(width=0)
-        end_cap = polygon_at(alpha_min).set_fill(
-            SOLID_COLOR, opacity=SOLID_OPACITY
-        ).set_stroke(width=0)
+            # Midpoint coordinates
+            x = l / np.sqrt(2.0) * (
+                np.cos(a) - np.cos(b)
+            )
+
+            z = l / np.sqrt(2.0) * (
+                np.sin(a) + np.sin(b)
+            )
+
+            # Tangent components
+            dx = l / np.sqrt(2.0) * (
+                -np.sin(a) + np.sin(b) * db
+            )
+
+            dz = l / np.sqrt(2.0) * (
+                np.cos(a) + np.cos(b) * db
+            )
+
+            angle = np.arctan2(-dz, -dx)
+
+            c = np.cos(angle)
+            s = np.sin(angle)
+
+            px = local[:, 0][None, :]
+            py = local[:, 1][None, :]
+            pz = local[:, 2][None, :]
+
+            points = np.empty(
+                (len(a), len(local), 3)
+            )
+
+            points[:, :, 0] = (
+                unit * x[:, None]
+                + c[:, None] * px
+                - s[:, None] * pz
+            )
+
+            points[:, :, 1] = py
+
+            points[:, :, 2] = (
+                unit * z[:, None]
+                + s[:, None] * px
+                + c[:, None] * pz
+            )
+
+            return points
+
+        # ==========================================
+        # Continuous surface construction
+        # ==========================================
 
         sweep_alpha = ValueTracker(alpha_max)
-        moving_polygon = always_redraw(
-            lambda: polygon_at(sweep_alpha.get_value())
-            .set_fill(SOLID_COLOR, opacity=SOLID_OPACITY)
-            .set_stroke(color=SOLID_COLOR, width=2.0)
+
+        alpha_span = alpha_max - alpha_min
+
+        # Reverse sweep direction to preserve winding
+        u_samples = np.linspace(
+            0.0, 1.0, N_STEPS + 1
         )
 
-        # Only update strips whose visibility has changed.
-        revealed = 0
+        def make_continuous_surface(edge, n):
 
-        def update_sweep(mob):
-            nonlocal revealed
-            a = sweep_alpha.get_value()
-            count = int(np.clip(np.searchsorted(
-                -chunk_end_angles, -a + 1e-10, side="right"
-            ), 0, N_CHUNKS))
-            for i in range(revealed, count):
-                for surface in mob[i]:
-                    surface.set_opacity(SOLID_OPACITY)
-            for i in range(count, revealed):
-                for surface in mob[i]:
-                    surface.set_opacity(0.0)
-            revealed = count
+            v_samples = np.linspace(
+                0.0, 1.0, n + 1
+            )
 
-        sweep_strips.add_updater(update_sweep, call_updater=True)
+            # u = 0 : final section
+            # u = 1 : initial section
+            def uv_func(u, v):
+                a = alpha_min + alpha_span * u
 
-        # Begin only after the polygon and oblique camera view are shown.
+                return transform_point(
+                    edge(v), a
+                )
+
+            surface = OpenGLSurface(
+                uv_func=uv_func,
+                u_range=(0.0, 1.0),
+                v_range=(0.0, 1.0),
+                resolution=(N_STEPS + 1, n + 1),
+                color=SOLID_COLOR,
+                opacity=SOLID_OPACITY,
+            )
+
+            # OpenGLSurface uses nudged points
+            # for calculating surface normals.
+            eps = getattr(surface, "epsilon", 1e-5)
+
+            # Reference boundary samples
+            local = np.array([
+                edge(v) for v in v_samples
+            ]) - M_ref_3d
+
+            local_dv = np.array([
+                edge(v + eps) for v in v_samples
+            ]) - M_ref_3d
+
+            def build_points(u):
+
+                a = alpha_min + alpha_span * u
+
+                # Main surface points
+                points = transform_grid(local, a)
+
+                # Auxiliary points for u derivatives
+                du_points = transform_grid(
+                    local,
+                    a + alpha_span * eps
+                )
+
+                # Auxiliary points for v derivatives
+                dv_points = transform_grid(
+                    local_dv, a
+                )
+
+                return np.concatenate([
+                    points.reshape(-1, 3),
+                    du_points.reshape(-1, 3),
+                    dv_points.reshape(-1, 3),
+                ], axis=0)
+
+            # Verify compatibility with the installed
+            # OpenGLSurface point layout.
+            full_points = build_points(u_samples)
+
+            original_points = surface.points.copy()
+
+            if (
+                original_points.shape != full_points.shape
+                or not np.allclose(
+                    original_points,
+                    full_points,
+                    atol=1e-6,
+                    rtol=1e-5
+                )
+            ):
+                raise RuntimeError(
+                    "Unexpected OpenGLSurface point layout. "
+                    "Check the installed Manim version."
+                )
+
+            last_alpha = None
+
+            def update_surface(mob):
+                nonlocal last_alpha
+
+                a = sweep_alpha.get_value()
+
+                if a == last_alpha:
+                    return
+
+                last_alpha = a
+
+                # Current sweep front
+                u_front = np.clip(
+                    (a - alpha_min) / alpha_span,
+                    0.0,
+                    1.0
+                )
+
+                # Collapse unreached vertices
+                # onto the current cross-section.
+                u_current = np.maximum(
+                    u_samples, u_front
+                )
+
+                # Update existing points and normals
+                mob.set_points(
+                    build_points(u_current)
+                )
+
+                # Avoid drawing the fully collapsed
+                # surface at the initial position.
+                if u_front >= 1.0 - 1e-10:
+                    mob.set_opacity(0.0)
+                else:
+                    mob.set_opacity(SOLID_OPACITY)
+
+            surface.add_updater(
+                update_surface,
+                call_updater=True
+            )
+
+            return surface
+
+        # ==========================================
+        # Four continuous surfaces
+        # ==========================================
+
+        bottom_surface = make_continuous_surface(
+            lower_edge, N_ARC_POINTS
+        )
+
+        right_surface = make_continuous_surface(
+            right_edge, N_LINE_SWEEP
+        )
+
+        top_surface = make_continuous_surface(
+            upper_edge, N_LINE_SWEEP
+        )
+
+        left_surface = make_continuous_surface(
+            left_edge, N_LINE_SWEEP
+        )
+
+        sweep_surfaces = OpenGLGroup(
+            bottom_surface,
+            right_surface,
+            top_surface,
+            left_surface,
+        )
+
+        # ==========================================
+        # Start and end caps
+        # ==========================================
+
+        start_cap = polygon_at(alpha_max).set_fill(
+            SOLID_COLOR,
+            opacity=SOLID_OPACITY
+        ).set_stroke(width=0)
+
+        end_cap = polygon_at(alpha_min).set_fill(
+            SOLID_COLOR,
+            opacity=SOLID_OPACITY
+        ).set_stroke(width=0)
+
+        # Moving cross-section
+        moving_polygon = always_redraw(
+            lambda: polygon_at(sweep_alpha.get_value())
+            .set_fill(
+                SOLID_COLOR,
+                opacity=SOLID_OPACITY
+            )
+            .set_stroke(
+                color=SOLID_COLOR,
+                width=2.0
+            )
+        )
+
+        # ==========================================
+        # Progressive sweep animation
+        # ==========================================
+
         self.remove(condylar_polygon)
-        self.add(sweep_alpha, start_cap, sweep_strips, moving_polygon)
+
+        self.add(
+            sweep_alpha,
+            start_cap,
+            sweep_surfaces,
+            moving_polygon
+        )
+
         self.play(
             sweep_alpha.animate.set_value(alpha_min),
             run_time=SWEEP_RUN_TIME,
             rate_func=linear,
         )
 
-        # Keep the precomputed surfaces and close the final section.
-        sweep_strips.update(0)
-        sweep_strips.clear_updaters()
-        for strip in sweep_strips:
-            for surface in strip:
-                surface.set_opacity(SOLID_OPACITY)
+        # Freeze the completed surfaces
+        sweep_alpha.set_value(alpha_min)
+
+        for surface in sweep_surfaces:
+            surface.update(0)
+            surface.clear_updaters()
+            surface.set_opacity(SOLID_OPACITY)
+
         moving_polygon.clear_updaters()
-        self.remove(sweep_alpha, moving_polygon, start_cap, sweep_strips)
-        condylar_solid = OpenGLGroup(start_cap, sweep_strips, end_cap)
+
+        self.remove(
+            sweep_alpha,
+            moving_polygon,
+            start_cap,
+            sweep_surfaces
+        )
+
+        # Completed swept solid
+        condylar_solid = OpenGLGroup(
+            start_cap,
+            sweep_surfaces,
+            end_cap
+        )
+
         self.add(condylar_solid)
+
         self.wait(1)
 
         self.begin_ambient_camera_rotation(rate=0.6)
         self.wait(10)
         self.stop_ambient_camera_rotation()
-
-
