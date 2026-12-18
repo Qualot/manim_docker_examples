@@ -420,46 +420,62 @@ class CrossedFourBar(ThreeDScene):
             lambda m: m.move_to(beta_label_position())
         )
 
+
+        # ==========================================
         # Numerical angle display
+        # ==========================================
+
+        # Alpha value
         alpha_value = DecimalNumber(
-            alpha.get_value() * 180 / PI,
-            num_decimal_places=2,
+            alpha.get_value() / DEGREES,
+            num_decimal_places=1,
+            unit=r"^\circ",
+            edge_to_fix=LEFT,
             color=RED
         )
 
         alpha_value.add_updater(
             lambda m: m.set_value(
-                alpha.get_value() * 180 / PI
+                alpha.get_value() / DEGREES
             )
         )
 
+        # Beta value
         beta_value = DecimalNumber(
-            beta_acute(alpha.get_value()) * 180 / PI,
-            num_decimal_places=2,
+            beta_acute(alpha.get_value()) / DEGREES,
+            num_decimal_places=1,
+            unit=r"^\circ",
+            edge_to_fix=LEFT,
             color=BLUE
         )
 
         beta_value.add_updater(
             lambda m: m.set_value(
-                beta_acute(alpha.get_value()) * 180 / PI
+                beta_acute(alpha.get_value()) / DEGREES
             )
         )
 
+        # Alpha display
         alpha_display = VGroup(
             MathTex(r"\alpha =", color=RED),
-            alpha_value,
-            MathTex(r"^\circ", color=RED)
+            alpha_value
         ).arrange(RIGHT, buff=0.1)
 
+        # Beta display
         beta_display = VGroup(
             MathTex(r"\beta =", color=BLUE),
-            beta_value,
-            MathTex(r"^\circ", color=BLUE)
+            beta_value
         ).arrange(RIGHT, buff=0.1)
 
+        # Group numerical angle displays
         angle_display = VGroup(
-            alpha_display, beta_display
-        ).arrange(DOWN, aligned_edge=LEFT).to_corner(UL)
+            alpha_display,
+            beta_display
+        ).arrange(
+            DOWN,
+            aligned_edge=LEFT
+        ).to_corner(UL)
+
 
 
         # ==========================================
