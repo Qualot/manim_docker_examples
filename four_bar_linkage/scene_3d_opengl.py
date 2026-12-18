@@ -160,12 +160,15 @@ class CrossedFourBar(ThreeDScene):
             fill_opacity=1
         ).move_to(M_ref)
 
+        # Small offset to avoid numerical artifacts
+        eps = 0.025 * R
+
         # Rectangle (counterclockwise)
         rectangle = Polygon(
-            axes.c2p(-R,     l),
-            axes.c2p( R / 2, l),
-            axes.c2p( R / 2, l + R * 1.5),
-            axes.c2p(-R,     l + R * 1.5),
+            axes.c2p(-R + eps, l),
+            axes.c2p( R / 2,   l),
+            axes.c2p( R / 2,   l + R * 1.5),
+            axes.c2p(-R + eps, l + R * 1.5),
             stroke_width=0,
             fill_opacity=1
         )
