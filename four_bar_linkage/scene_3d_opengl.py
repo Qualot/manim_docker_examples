@@ -664,6 +664,15 @@ class CrossedFourBar(ThreeDScene):
         # Keep the reference plane behind the mechanism
         self.add(ground)
         self.bring_to_back(ground)
+        # Y-axis label
+        y_label = MathTex("y")
+        y_label.rotate(PI / 2, axis=RIGHT)
+        y_label.next_to(
+            ground.y_axis.get_end(),
+            UP,
+            buff=0.15
+        )
+        self.add(y_label)
 
         # Move the camera to an fronttal view
         self.move_camera(
