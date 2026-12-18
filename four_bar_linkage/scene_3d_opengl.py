@@ -1422,7 +1422,11 @@ class CrossedFourBar(ThreeDScene):
         # ==========================================
         # Final camera rotation
         # ==========================================
+        ROTATION_TIME = 5.0
 
-        self.begin_ambient_camera_rotation(rate=0.6)
-        self.wait(10)
+        self.begin_ambient_camera_rotation(
+            rate=TAU / ROTATION_TIME
+        )
+
+        self.wait(ROTATION_TIME)
         self.stop_ambient_camera_rotation()
