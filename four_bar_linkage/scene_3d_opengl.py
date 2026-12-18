@@ -750,21 +750,35 @@ class CrossedFourBar(ThreeDScene):
         self.wait(1)
 
 
+
         # ==========================================
         # Progressive swept solid of condylar polygon
         # ==========================================
+
+        # Surface resolution
         N_STEPS = 100
         N_ARC_POINTS = 60
         N_LINE_SWEEP = 10
 
+        # Solid appearance
         SOLID_COLOR = TEAL
         SOLID_OPACITY = 0.65
         SWEEP_RUN_TIME = 4
 
+        # Outline appearance
+        SHOW_SOLID_OUTLINE = True
+        OUTLINE_COLOR = WHITE
+        OUTLINE_WIDTH = 1.5
+        OUTLINE_OPACITY = 1.0
+
+        # Reference geometry
         M_ref_3d = unit * np.array([0.0, 0.0, l])
         condylar_polygon_ref = condylar_polygon.copy()
 
-        # Midpoint trajectory in the XZ plane
+        # ==========================================
+        # Sweep trajectory and orientation
+        # ==========================================
+
         def midpoint_3d(a):
             x, z = midpoint_xy(a)
             return unit * np.array([x, 0.0, z])
@@ -813,7 +827,9 @@ class CrossedFourBar(ThreeDScene):
 
         def right_edge(t):
             return interpolate(
-                condylar_arc_point(y_end), P1, t
+                condylar_arc_point(y_end),
+                P1,
+                t
             )
 
         def upper_edge(t):
@@ -821,7 +837,9 @@ class CrossedFourBar(ThreeDScene):
 
         def left_edge(t):
             return interpolate(
-                P2, condylar_arc_point(y_start), t
+                P2,
+                condylar_arc_point(y_start),
+                t
             )
 
         edges = [
@@ -867,11 +885,13 @@ class CrossedFourBar(ThreeDScene):
                 np.cos(a) + np.cos(b) * db
             )
 
+            # Orientation of the cross-section
             angle = np.arctan2(-dz, -dx)
 
             c = np.cos(angle)
             s = np.sin(angle)
 
+            # Local coordinates
             px = local[:, 0][None, :]
             py = local[:, 1][None, :]
             pz = local[:, 2][None, :]
@@ -897,7 +917,7 @@ class CrossedFourBar(ThreeDScene):
             return points
 
         # ==========================================
-        # Continuous surface construction
+        # Sweep parameters
         # ==========================================
 
         sweep_alpha = ValueTracker(alpha_max)
@@ -905,9 +925,23 @@ class CrossedFourBar(ThreeDScene):
         alpha_span = alpha_max - alpha_min
 
         # Reverse sweep direction to preserve winding
+        # u = 0 : final section
+        # u = 1 : initial section
         u_samples = np.linspace(
             0.0, 1.0, N_STEPS + 1
         )
+
+        def current_sweep_parameter():
+            return np.clip(
+                (sweep_alpha.get_value() - alpha_min)
+                / alpha_span,
+                0.0,
+                1.0
+            )
+
+        # ==========================================
+        # Continuous surface construction
+        # ==========================================
 
         def make_continuous_surface(edge, n):
 
@@ -915,8 +949,7 @@ class CrossedFourBar(ThreeDScene):
                 0.0, 1.0, n + 1
             )
 
-            # u = 0 : final section
-            # u = 1 : initial section
+            # Parametric representation
             def uv_func(u, v):
                 a = alpha_min + alpha_span * u
 
@@ -924,6 +957,7 @@ class CrossedFourBar(ThreeDScene):
                     edge(v), a
                 )
 
+            # Create a single surface
             surface = OpenGLSurface(
                 uv_func=uv_func,
                 u_range=(0.0, 1.0),
@@ -933,8 +967,7 @@ class CrossedFourBar(ThreeDScene):
                 opacity=SOLID_OPACITY,
             )
 
-            # OpenGLSurface uses nudged points
-            # for calculating surface normals.
+            # Auxiliary points for normal calculation
             eps = getattr(surface, "epsilon", 1e-5)
 
             # Reference boundary samples
@@ -946,12 +979,15 @@ class CrossedFourBar(ThreeDScene):
                 edge(v + eps) for v in v_samples
             ]) - M_ref_3d
 
+            # Construct surface points and normal samples
             def build_points(u):
 
                 a = alpha_min + alpha_span * u
 
                 # Main surface points
-                points = transform_grid(local, a)
+                points = transform_grid(
+                    local, a
+                )
 
                 # Auxiliary points for u derivatives
                 du_points = transform_grid(
@@ -961,7 +997,8 @@ class CrossedFourBar(ThreeDScene):
 
                 # Auxiliary points for v derivatives
                 dv_points = transform_grid(
-                    local_dv, a
+                    local_dv,
+                    a
                 )
 
                 return np.concatenate([
@@ -974,6 +1011,7 @@ class CrossedFourBar(ThreeDScene):
             # OpenGLSurface point layout.
             full_points = build_points(u_samples)
 
+            # Compatible with the previous correction
             original_points = surface.points.copy()
 
             if (
@@ -992,6 +1030,7 @@ class CrossedFourBar(ThreeDScene):
 
             last_alpha = None
 
+            # Update the existing surface
             def update_surface(mob):
                 nonlocal last_alpha
 
@@ -1003,25 +1042,22 @@ class CrossedFourBar(ThreeDScene):
                 last_alpha = a
 
                 # Current sweep front
-                u_front = np.clip(
-                    (a - alpha_min) / alpha_span,
-                    0.0,
-                    1.0
-                )
+                u_front = current_sweep_parameter()
 
-                # Collapse unreached vertices
+                # Collapse unreached vertex rows
                 # onto the current cross-section.
                 u_current = np.maximum(
-                    u_samples, u_front
+                    u_samples,
+                    u_front
                 )
 
-                # Update existing points and normals
+                # Update vertices and normal samples
                 mob.set_points(
                     build_points(u_current)
                 )
 
-                # Avoid drawing the fully collapsed
-                # surface at the initial position.
+                # Hide the fully collapsed surface
+                # at the initial position.
                 if u_front >= 1.0 - 1e-10:
                     mob.set_opacity(0.0)
                 else:
@@ -1039,19 +1075,23 @@ class CrossedFourBar(ThreeDScene):
         # ==========================================
 
         bottom_surface = make_continuous_surface(
-            lower_edge, N_ARC_POINTS
+            lower_edge,
+            N_ARC_POINTS
         )
 
         right_surface = make_continuous_surface(
-            right_edge, N_LINE_SWEEP
+            right_edge,
+            N_LINE_SWEEP
         )
 
         top_surface = make_continuous_surface(
-            upper_edge, N_LINE_SWEEP
+            upper_edge,
+            N_LINE_SWEEP
         )
 
         left_surface = make_continuous_surface(
-            left_edge, N_LINE_SWEEP
+            left_edge,
+            N_LINE_SWEEP
         )
 
         sweep_surfaces = OpenGLGroup(
@@ -1062,29 +1102,155 @@ class CrossedFourBar(ThreeDScene):
         )
 
         # ==========================================
+        # Longitudinal outlines
+        # ==========================================
+
+        # Four corner points of the reference section
+        outline_corners = [
+            condylar_arc_point(y_start),
+            condylar_arc_point(y_end),
+            P1,
+            P2,
+        ]
+
+        def make_sweep_outline(p):
+
+            local = np.array([p]) - M_ref_3d
+
+            outline = OpenGLVMobject()
+
+            # Initialize a valid path
+            p_start = transform_point(p, alpha_max)
+
+            outline.set_points_as_corners([
+                p_start,
+                p_start + 1e-6 * RIGHT
+            ])
+
+            outline.set_fill(opacity=0.0)
+
+            outline.set_stroke(
+                color=OUTLINE_COLOR,
+                width=OUTLINE_WIDTH,
+                opacity=0.0
+            )
+
+            last_alpha = None
+
+            def update_outline(mob):
+                nonlocal last_alpha
+
+                a = sweep_alpha.get_value()
+
+                if a == last_alpha:
+                    return
+
+                last_alpha = a
+
+                # Current sweep front
+                u_front = current_sweep_parameter()
+
+                # Use the same sampling positions
+                # as the continuous surfaces.
+                u_current = np.maximum(
+                    u_samples,
+                    u_front
+                )
+
+                a_current = (
+                    alpha_min
+                    + alpha_span * u_current
+                )
+
+                # Calculate outline coordinates
+                points = transform_grid(
+                    local,
+                    a_current
+                )[:, 0, :]
+
+                # Remove collapsed vertex rows
+                keep = np.concatenate([
+                    [True],
+                    np.linalg.norm(
+                        np.diff(points, axis=0),
+                        axis=1
+                    ) > 1e-10
+                ])
+
+                points = points[keep]
+
+                # Hide the outline at the initial position
+                if len(points) < 2:
+                    mob.set_stroke(opacity=0.0)
+                    return
+
+                # Piecewise linear outline matching
+                # the surface mesh boundary
+                mob.set_points_as_corners(points)
+
+                mob.set_stroke(
+                    color=OUTLINE_COLOR,
+                    width=OUTLINE_WIDTH,
+                    opacity=OUTLINE_OPACITY
+                )
+
+            outline.add_updater(
+                update_outline,
+                call_updater=True
+            )
+
+            return outline
+
+        # Create outlines only when enabled
+        sweep_outlines = OpenGLGroup()
+
+        if SHOW_SOLID_OUTLINE:
+            for p in outline_corners:
+                sweep_outlines.add(
+                    make_sweep_outline(p)
+                )
+
+        # ==========================================
         # Start and end caps
         # ==========================================
 
-        start_cap = polygon_at(alpha_max).set_fill(
-            SOLID_COLOR,
-            opacity=SOLID_OPACITY
-        ).set_stroke(width=0)
+        def style_cap(mob):
 
-        end_cap = polygon_at(alpha_min).set_fill(
-            SOLID_COLOR,
-            opacity=SOLID_OPACITY
-        ).set_stroke(width=0)
-
-        # Moving cross-section
-        moving_polygon = always_redraw(
-            lambda: polygon_at(sweep_alpha.get_value())
-            .set_fill(
+            mob.set_fill(
                 SOLID_COLOR,
                 opacity=SOLID_OPACITY
             )
-            .set_stroke(
-                color=SOLID_COLOR,
-                width=2.0
+
+            mob.set_stroke(
+                color=OUTLINE_COLOR,
+                width=(
+                    OUTLINE_WIDTH
+                    if SHOW_SOLID_OUTLINE
+                    else 0
+                ),
+                opacity=(
+                    OUTLINE_OPACITY
+                    if SHOW_SOLID_OUTLINE
+                    else 0.0
+                )
+            )
+
+            return mob
+
+        # Initial fixed cross-section
+        start_cap = style_cap(
+            polygon_at(alpha_max)
+        )
+
+        # Final fixed cross-section
+        end_cap = style_cap(
+            polygon_at(alpha_min)
+        )
+
+        # Moving cross-section
+        moving_polygon = always_redraw(
+            lambda: style_cap(
+                polygon_at(sweep_alpha.get_value())
             )
         )
 
@@ -1101,22 +1267,38 @@ class CrossedFourBar(ThreeDScene):
             moving_polygon
         )
 
+        if SHOW_SOLID_OUTLINE:
+            self.add(sweep_outlines)
+
+        # Sweep from alpha_max to alpha_min
         self.play(
             sweep_alpha.animate.set_value(alpha_min),
             run_time=SWEEP_RUN_TIME,
             rate_func=linear,
         )
 
-        # Freeze the completed surfaces
+        # ==========================================
+        # Freeze the completed solid
+        # ==========================================
+
         sweep_alpha.set_value(alpha_min)
 
+        # Freeze the four continuous surfaces
         for surface in sweep_surfaces:
             surface.update(0)
             surface.clear_updaters()
             surface.set_opacity(SOLID_OPACITY)
 
+        # Freeze the longitudinal outlines
+        if SHOW_SOLID_OUTLINE:
+            for outline in sweep_outlines:
+                outline.update(0)
+                outline.clear_updaters()
+
+        # Stop updating the moving cross-section
         moving_polygon.clear_updaters()
 
+        # Remove temporary animation objects
         self.remove(
             sweep_alpha,
             moving_polygon,
@@ -1124,16 +1306,29 @@ class CrossedFourBar(ThreeDScene):
             sweep_surfaces
         )
 
+        if SHOW_SOLID_OUTLINE:
+            self.remove(sweep_outlines)
+
+        # ==========================================
         # Completed swept solid
+        # ==========================================
+
         condylar_solid = OpenGLGroup(
             start_cap,
             sweep_surfaces,
             end_cap
         )
 
+        if SHOW_SOLID_OUTLINE:
+            condylar_solid.add(sweep_outlines)
+
         self.add(condylar_solid)
 
         self.wait(1)
+
+        # ==========================================
+        # Final camera rotation
+        # ==========================================
 
         self.begin_ambient_camera_rotation(rate=0.6)
         self.wait(10)
