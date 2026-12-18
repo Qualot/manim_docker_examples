@@ -461,30 +461,103 @@ class CrossedFourBar(ThreeDScene):
             alpha_display, beta_display
         ).arrange(DOWN, aligned_edge=LEFT).to_corner(UL)
 
-        # Initial configuration
-        self.play(Create(axes), Write(axis_labels))
 
-        # OpenGL: use scene insertion order for coplanar overlays.
-        self.remove(axes, axis_labels)
+        # ==========================================
+        # Initial configuration
+        # ==========================================
+
+        # Display coordinate axes
+        self.play(
+            Create(axes),
+            Write(axis_labels),
+            run_time=1.5
+        )
+
+        # Display the initial circle family
         if SHOW_CIRCLE_FAMILY:
             self.add(circle_family)
+
+        # Display the rigid body
+        self.play(
+            FadeIn(body),
+            run_time=1.0
+        )
+
+        # Display the four-bar linkage
+        self.play(
+            Create(links),
+            run_time=1.5
+        )
+
+        # Display joints and labels
+        self.play(
+            FadeIn(joints),
+            Write(labels),
+            run_time=1.0
+        )
+
+        # Display the midpoint
+        self.play(
+            FadeIn(midpoint),
+            run_time=0.5
+        )
+
+        # Display the angular annotations
+        self.play(
+            Create(alpha_arc),
+            Create(beta_arc),
+            Write(alpha_label),
+            Write(beta_label),
+            run_time=1.0
+        )
+
+        # Display the full analytical envelope
+        if SHOW_FULL_ENVELOPE:
+            self.play(
+                Create(full_envelope),
+                run_time=1.5
+            )
+
+        # Display the contact normal
+        if SHOW_CONTACT_NORMAL:
+            self.play(
+                Create(contact_normal),
+                run_time=0.8
+            )
+
+        # Display the contact point
+        if SHOW_CONTACT_POINT:
+            self.play(
+                FadeIn(contact_point),
+                run_time=0.5
+            )
+
+        # Restore the original OpenGL drawing order
+        self.remove(axes, axis_labels, body, links)
+
+        if SHOW_CIRCLE_FAMILY:
+            self.remove(circle_family)
+            self.add(circle_family)
+
         self.add(body, axes, axis_labels, links)
+
+        # Start recording the progressive traces
         if SHOW_MIDPOINT_TRACE:
             self.add(trajectory)
-        if SHOW_FULL_ENVELOPE:
-            self.add(full_envelope)
+
         if SHOW_ENVELOPE_TRACE:
             self.add(envelope)
-        if SHOW_CONTACT_NORMAL:
-            self.add(contact_normal)
-        self.add(joints, labels, alpha_arc, beta_arc,
-                 alpha_label, beta_label, midpoint)
-        if SHOW_CONTACT_POINT:
-            self.add(contact_point)
 
+        # Numerical angle display
         self.add_fixed_in_frame_mobjects(angle_display)
 
+        self.play(
+            FadeIn(angle_display),
+            run_time=0.8
+        )
+
         self.wait(1)
+
 
         # Animate a separate phase tracker for a complete round trip
         phase = ValueTracker(0.0)
