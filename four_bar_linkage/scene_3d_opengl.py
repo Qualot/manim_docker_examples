@@ -19,13 +19,17 @@ def cosine_cycle(t):
 class CrossedFourBar(ThreeDScene):
     def construct(self):
 
-        # Initial top-down camera view
-        self.set_camera_orientation(phi=0, theta=0 * DEGREES)
-
         # Final camera settings
         FINAL_PHI = 70 * DEGREES
         FINAL_THETA = -45 * DEGREES
         FINAL_ZOOM = 0.8
+
+        # Initial top-down camera view
+        self.set_camera_orientation(
+            phi=0,
+            theta=0 * DEGREES,
+            zoom=FINAL_ZOOM
+        )
 
         # Link length in coordinate units
         l_orig = 5 #cm
