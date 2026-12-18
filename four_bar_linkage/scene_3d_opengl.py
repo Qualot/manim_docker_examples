@@ -495,7 +495,7 @@ class CrossedFourBar(ThreeDScene):
 
         # Display the rigid body
         self.play(
-            FadeIn(body),
+            Create(body),
             run_time=1.0
         )
 
