@@ -1,0 +1,24 @@
+services:
+  manim:
+    image: manimcommunity/manim:stable
+    working_dir: /workspace
+    user: "${HOST_UID}:${HOST_GID}"
+
+    volumes:
+      - .:/workspace
+
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    stdin_open: true
+    tty: true
+    command: sleep infinity

@@ -19,3 +19,8 @@ starting docker container
 docker compose run --rm manim \
   manim -ql --media_dir output scene.py Demo
 ```
+
+OpenGL rendering (with GPU)
+```
+docker compose -f compose.gpu.yaml   run --rm manim   manim --renderer=opengl   -ql   --media_dir output  four_bar_linkage/scene_3d_opengl.py CrossedFourBar
+```

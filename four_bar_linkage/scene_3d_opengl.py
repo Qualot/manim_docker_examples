@@ -1,0 +1,923 @@
+from manim import *
+import numpy as np
+
+from manim.mobject.opengl.opengl_vectorized_mobject import OpenGLVMobject
+from manim.mobject.opengl.opengl_surface import OpenGLSurface
+from manim.mobject.opengl.opengl_mobject import OpenGLGroup
+
+
+def beta_acute(alpha: float) -> float:
+    """Compute coupled four-bar linkage angle beta from flexion angle alpha."""
+    return 2.0 * np.arctan(
+        ((3.0 - 2.0 * np.sqrt(2.0)) * np.sin(alpha))
+        / (1.0 - np.cos(alpha))
+    )
+
+def cosine_cycle(t):
+    return 0.5 * (1.0 - np.cos(TAU * t))
+
+class CrossedFourBar(ThreeDScene):
+    def construct(self):
+
+        # Initial top-down camera view
+        self.set_camera_orientation(phi=0, theta=-90 * DEGREES)
+
+        # Final camera settings
+        FINAL_PHI = 70 * DEGREES
+        FINAL_THETA = -45 * DEGREES
+        FINAL_ZOOM = 0.8
+
+        # Link length in coordinate units
+        l_orig = 5 #cm
+        l_scale = 1.0 # scale factor to convert cm to scene units
+        l = l_orig * l_scale
+
+        # Visualization options
+        SHOW_MIDPOINT_TRACE = True
+        SHOW_FULL_ENVELOPE = False
+        SHOW_ENVELOPE_TRACE = True
+        SHOW_CONTACT_POINT = True
+        SHOW_CONTACT_NORMAL = True
+        SHOW_CIRCLE_FAMILY = True
+        PROGRESSIVE_CIRCLE_FAMILY = True
+
+        # Circle family settings
+        N_CIRCLES = 40
+        CIRCLE_OPACITY = 0.15
+
+        # Coordinate axes
+        x_min, x_max = -7.5, 12.5
+        y_min, y_max = -2.5, 12.5
+
+        unit_scale = 0.48
+
+        axes = Axes(
+            x_range=[x_min, x_max, 1],
+            y_range=[y_min, y_max, 1],
+            x_length=(x_max - x_min) * unit_scale,
+            y_length=(y_max - y_min) * unit_scale,
+            tips=True,
+            axis_config={"include_ticks": False}
+        )
+
+        axis_labels = axes.get_axis_labels(
+            MathTex("x"), MathTex("z")
+        )
+
+        # Input angle
+        alpha_min = PI / 256
+        alpha_max = PI / 4
+
+        alpha = ValueTracker(alpha_max)
+
+        # Joint coordinates
+        def A():
+            return axes.c2p(-l / 2, 0)
+
+        def B():
+            return axes.c2p(l / 2, 0)
+
+        def C():
+            b = beta_acute(alpha.get_value())
+            return axes.c2p(
+                l / 2 - np.sqrt(2) * l * np.cos(b),
+                np.sqrt(2) * l * np.sin(b)
+            )
+
+        def D():
+            a = alpha.get_value()
+            return axes.c2p(
+                -l / 2 + np.sqrt(2) * l * np.cos(a),
+                np.sqrt(2) * l * np.sin(a)
+            )
+
+        # Links
+        AB = Line(
+            A(), B(), color=GRAY, stroke_width=6
+        )
+
+        BC = always_redraw(
+            lambda: Line(
+                B(), C(), color=GRAY, stroke_width=6
+            )
+        )
+
+        CD = always_redraw(
+            lambda: Line(
+                C(), D(), color=GRAY, stroke_width=6
+            )
+        )
+
+        DA = always_redraw(
+            lambda: Line(
+                D(), A(), color=GRAY, stroke_width=6
+            )
+        )
+
+        links = VGroup(AB, BC, CD, DA)
+
+
+        # Midpoint of CD
+        def M():
+            return (C() + D()) / 2.0
+
+
+        # Midpoint marker
+        midpoint = always_redraw(
+            lambda: Dot(
+                M(),
+                radius=0.055,
+                color=YELLOW
+            )
+        )
+
+        # Trajectory of M
+        trajectory = TracedPath(
+            midpoint.get_center,
+            stroke_color=YELLOW,
+            stroke_width=2.5
+        )
+
+
+
+        # Radius in coordinate units
+        R = 0.6 * l
+
+        # Convert radius to Manim scene units
+        R_scene = R * axes.x_axis.get_unit_size()
+
+        # Reference center at alpha = pi/4
+        M_ref = axes.c2p(0, l)
+
+        # Circle
+        circle = Circle(
+            radius=R_scene, 
+            stroke_width=0,
+            fill_opacity=1
+        ).move_to(M_ref)
+
+        # Rectangle (counterclockwise)
+        rectangle = Polygon(
+            axes.c2p(-R,     l),
+            axes.c2p( R / 2, l),
+            axes.c2p( R / 2, l + R * 1.5),
+            axes.c2p(-R,     l + R * 1.5),
+            stroke_width=0,
+            fill_opacity=1
+        )
+
+        # Boolean union
+        body = Union(
+            circle,
+            rectangle,
+            color=PURPLE,
+            stroke_width=2.0,
+            fill_color=PURPLE,
+            fill_opacity=0.08
+        )
+
+        # Reference geometry
+        body_ref = body.copy()
+
+
+
+        # Derivative of beta with respect to alpha
+        def beta_prime(a):
+            k = 3.0 - 2.0 * np.sqrt(2.0)
+
+            return -k / (
+                np.sin(a / 2.0)**2
+                + k**2 * np.cos(a / 2.0)**2
+            )
+
+
+        # Center of the circle in coordinate units
+        def midpoint_xy(a):
+            b = beta_acute(a)
+
+            return l / np.sqrt(2.0) * np.array([
+                np.cos(a) - np.cos(b),
+                np.sin(a) + np.sin(b)
+            ])
+
+
+        # Derivative of the midpoint trajectory
+        def midpoint_prime(a):
+            b = beta_acute(a)
+            db = beta_prime(a)
+
+            return l / np.sqrt(2.0) * np.array([
+                -np.sin(a) + np.sin(b) * db,
+                np.cos(a) + np.cos(b) * db
+            ])
+
+
+        # Envelope on the AB side
+        def envelope_xy(a):
+            m = midpoint_xy(a)
+            tangent = midpoint_prime(a)
+
+            # Unit normal vector
+            normal = np.array([
+                -tangent[1],
+                tangent[0]
+            ])
+
+            normal /= np.linalg.norm(normal)
+
+            # Select the normal pointing toward AB
+            if normal[1] > 0:
+                normal = -normal
+
+            return m + R * normal
+
+
+        # Convert to Manim scene coordinates
+        def envelope_point(a):
+            x, y = envelope_xy(a)
+            return axes.c2p(x, y)
+
+
+        # Full analytical envelope
+        full_envelope = ParametricFunction(
+            envelope_point,
+            t_range=[alpha_min, alpha_max, 0.0005],
+            color=TEAL,
+            stroke_width=2.0
+        ).set_stroke(opacity=0.25)
+
+        # Progressive envelope trace
+        envelope = TracedPath(
+            lambda: envelope_point(alpha.get_value()),
+            stroke_color=TEAL,
+            stroke_width=3.0
+        )
+
+        # Circle family sampled uniformly in alpha
+        circle_family = VGroup()
+        alpha_samples = np.linspace(alpha_max, alpha_min, N_CIRCLES)
+        for a in alpha_samples:
+            x, y = midpoint_xy(a)
+            sample_circle = Circle(
+                radius=R_scene,
+                color=PURPLE,
+                stroke_width=2.0,
+                stroke_opacity=0 if PROGRESSIVE_CIRCLE_FAMILY else CIRCLE_OPACITY,
+                fill_opacity=0
+            ).move_to(axes.c2p(x, y))
+            circle_family.add(sample_circle)
+
+        alpha_reached = alpha_max
+
+        def update_circle_family(mob):
+            nonlocal alpha_reached
+            alpha_reached = min(alpha_reached, alpha.get_value())
+            for a, sample_circle in zip(alpha_samples, mob):
+                if a >= alpha_reached - 1e-8:
+                    sample_circle.set_stroke(opacity=CIRCLE_OPACITY)
+
+        if PROGRESSIVE_CIRCLE_FAMILY:
+            circle_family.add_updater(update_circle_family, call_updater=True)
+
+        # Contact normal from the midpoint to the envelope
+        contact_normal = always_redraw(
+            lambda: DashedLine(
+                M(), envelope_point(alpha.get_value()),
+                color=TEAL, stroke_width=1.5, dash_length=0.06
+            )
+        )
+
+        # Moving contact point
+        contact_point = always_redraw(
+            lambda: Dot(
+                envelope_point(alpha.get_value()),
+                radius=0.045,
+                color=TEAL
+            )
+        )
+
+
+
+        # Follow the midpoint M
+        # Rotation angle of link CD
+        def theta():
+            v = D() - C()
+            return np.arctan2(v[1], v[0])
+
+
+        # Rigid body motion
+        def update_body(mob):
+            mob.become(
+                body_ref.copy()
+                .rotate(
+                    theta(),
+                    about_point=M_ref
+                )
+                .shift(M() - M_ref)
+            )
+
+
+        body.add_updater(
+            update_body,
+            call_updater=True
+        )
+
+
+        # Joints
+        joints = VGroup(*[
+            always_redraw(
+                lambda point=point: Dot(point())
+            )
+            for point in [A, B, C, D]
+        ])
+
+        # Joint labels
+        labels = VGroup(*[
+            always_redraw(
+                lambda name=name, point=point, direction=direction:
+                    MathTex(name).next_to(
+                        point(), direction, buff=0.15
+                    )
+            )
+            for name, point, direction in [
+                ("A", A, DL),
+                ("B", B, DR),
+                ("C", C, UL),
+                ("D", D, UR)
+            ]
+        ])
+
+        # Angle BAD
+        alpha_arc = always_redraw(
+            lambda: Arc(
+                radius=0.35,
+                start_angle=0,
+                angle=alpha.get_value(),
+                arc_center=A(),
+                color=RED
+            )
+        )
+
+        # Angle ABC
+        beta_arc = always_redraw(
+            lambda: Arc(
+                radius=0.30,
+                start_angle=PI - beta_acute(
+                    alpha.get_value()
+                ),
+                angle=beta_acute(alpha.get_value()),
+                arc_center=B(),
+                color=BLUE
+            )
+        )
+
+        # Angle labels
+        # Angle label positions
+        def alpha_label_position():
+            a = alpha.get_value()
+
+            return A() + 0.65 * np.array([
+                np.cos(a / 2),
+                np.sin(a / 2),
+                0
+            ]) + 0.20 * UP
+
+
+        def beta_label_position():
+            b = beta_acute(alpha.get_value())
+
+            return B() + 0.60 * np.array([
+                -np.cos(b / 2),
+                np.sin(b / 2),
+                0
+            ])
+
+
+        # Alpha label
+        alpha_label = MathTex(
+            r"\alpha", color=RED
+        ).scale(0.8)
+
+        alpha_label.move_to(alpha_label_position())
+
+        alpha_label.add_updater(
+            lambda m: m.move_to(alpha_label_position())
+        )
+
+
+        # Beta label
+        beta_label = MathTex(
+            r"\beta", color=BLUE
+        ).scale(0.8)
+
+        beta_label.move_to(beta_label_position())
+
+        beta_label.add_updater(
+            lambda m: m.move_to(beta_label_position())
+        )
+
+        # Numerical angle display
+        alpha_value = DecimalNumber(
+            alpha.get_value() * 180 / PI,
+            num_decimal_places=2,
+            color=RED
+        )
+
+        alpha_value.add_updater(
+            lambda m: m.set_value(
+                alpha.get_value() * 180 / PI
+            )
+        )
+
+        beta_value = DecimalNumber(
+            beta_acute(alpha.get_value()) * 180 / PI,
+            num_decimal_places=2,
+            color=BLUE
+        )
+
+        beta_value.add_updater(
+            lambda m: m.set_value(
+                beta_acute(alpha.get_value()) * 180 / PI
+            )
+        )
+
+        alpha_display = VGroup(
+            MathTex(r"\alpha =", color=RED),
+            alpha_value,
+            MathTex(r"^\circ", color=RED)
+        ).arrange(RIGHT, buff=0.1)
+
+        beta_display = VGroup(
+            MathTex(r"\beta =", color=BLUE),
+            beta_value,
+            MathTex(r"^\circ", color=BLUE)
+        ).arrange(RIGHT, buff=0.1)
+
+        angle_display = VGroup(
+            alpha_display, beta_display
+        ).arrange(DOWN, aligned_edge=LEFT).to_corner(UL)
+
+        # Initial configuration
+        self.play(Create(axes), Write(axis_labels))
+
+        # OpenGL: use scene insertion order for coplanar overlays.
+        self.remove(axes, axis_labels)
+        if SHOW_CIRCLE_FAMILY:
+            self.add(circle_family)
+        self.add(body, axes, axis_labels, links)
+        if SHOW_MIDPOINT_TRACE:
+            self.add(trajectory)
+        if SHOW_FULL_ENVELOPE:
+            self.add(full_envelope)
+        if SHOW_ENVELOPE_TRACE:
+            self.add(envelope)
+        if SHOW_CONTACT_NORMAL:
+            self.add(contact_normal)
+        self.add(joints, labels, alpha_arc, beta_arc,
+                 alpha_label, beta_label, midpoint)
+        if SHOW_CONTACT_POINT:
+            self.add(contact_point)
+
+        self.add_fixed_in_frame_mobjects(angle_display)
+
+        self.wait(1)
+
+        # Animate a separate phase tracker for a complete round trip
+        phase = ValueTracker(0.0)
+        alpha.add_updater(
+            lambda mob: mob.set_value(
+                alpha_max + (alpha_min - alpha_max)
+                * cosine_cycle(phase.get_value())
+            )
+        )
+        self.add(alpha)
+        self.bring_to_back(alpha)
+
+        self.play(
+            phase.animate.set_value(1.0),
+            run_time=4,
+            rate_func=linear
+        )
+
+        # Restore the initial angle and stop recording traces
+        alpha.clear_updaters()
+        alpha.set_value(alpha_max)
+        trajectory.clear_updaters()
+        envelope.clear_updaters()
+        circle_family.clear_updaters()
+
+        # Update the final configuration and freeze all geometry
+        for mob in list(self.mobjects):
+            mob.update(0)
+
+        for mob in list(self.mobjects):
+            mob.clear_updaters(recurse=True)
+
+        self.wait(1)
+
+        # Group all visible planar geometry, excluding the fixed display
+        mechanism = VGroup(
+            axes, axis_labels, body, links, joints, labels,
+            alpha_arc, beta_arc, alpha_label, beta_label, midpoint
+        )
+
+        optional_geometry = [
+            (SHOW_MIDPOINT_TRACE, trajectory),
+            (SHOW_FULL_ENVELOPE, full_envelope),
+            (SHOW_ENVELOPE_TRACE, envelope),
+            (SHOW_CONTACT_POINT, contact_point),
+            (SHOW_CONTACT_NORMAL, contact_normal),
+            (SHOW_CIRCLE_FAMILY, circle_family),
+        ]
+        for visible, mob in optional_geometry:
+            if visible:
+                mechanism.add(mob)
+
+        # Move the coordinate origin to the world origin and rotate
+        # the mechanism from the XY plane into the XZ plane
+        origin = axes.c2p(0, 0).copy()
+        mechanism.shift(-origin)
+        mechanism.rotate(PI / 2, axis=RIGHT, about_point=ORIGIN)
+
+        # Replace the original vertical axis label with z
+        z_label = MathTex("z").rotate(PI / 2, axis=RIGHT)
+        z_label.move_to(axis_labels[1].get_center())
+        axis_labels[1].become(z_label)
+
+        # Match the original front view before moving to the oblique view
+        self.set_camera_orientation(phi=90 * DEGREES, theta=-90 * DEGREES,
+                                    frame_center=-origin[0] * RIGHT - origin[1] * OUT)
+
+        # Add the horizontal XY reference plane at z = 0
+        ground = NumberPlane(
+            x_range=[-x_max, x_max, 1],
+            y_range=[-y_max, y_max, 1],
+            x_length=(x_max * 2) * unit_scale,
+            y_length=(y_max * 2) * unit_scale,
+            # z_range=[-1, 1, 1],
+            tips=True,
+            background_line_style={
+                "stroke_color": GRAY,
+                "stroke_width": 1,
+                "stroke_opacity": 0.25,
+            },
+            axis_config={"stroke_opacity": 0.5, "include_ticks": False},
+        )
+
+        # Keep the reference plane behind the mechanism
+        self.add(ground)
+        self.bring_to_back(ground)
+
+        # Move the camera to an fronttal view
+        self.move_camera(
+            phi=90 * DEGREES,
+            theta=0,
+            zoom=FINAL_ZOOM,
+            frame_center=1.5 * OUT,
+            run_time=3,
+            rate_func=smooth,
+        )
+
+
+        self.wait(1)
+
+        # Dashed circles in planes parallel to the XZ plane
+        # Radius in coordinate units
+        r_condylar = 3.0
+        # Convert radius to Manim scene units
+        r_condylar_scene = r_condylar * axes.x_axis.get_unit_size()
+
+        x_condylar = 0.0
+        y_condylar = 1.5
+        z_condylar = 5.0
+
+        circle_centers = [
+            np.array((x_condylar, y_condylar, z_condylar)) * axes.x_axis.get_unit_size(),
+            np.array((x_condylar, -y_condylar, z_condylar)) * axes.x_axis.get_unit_size(),
+        ]
+
+        dashed_circles = VGroup()
+
+        for center in circle_centers:
+            circle_3d = Circle(
+                radius=r_condylar_scene,
+                color=WHITE,
+                stroke_width=2.0,
+                fill_opacity=0,
+            )
+
+            # Rotate from the XY plane to the YZ plane
+            circle_3d.rotate(PI / 2, axis=UP)
+
+            # Move to the specified center
+            circle_3d.move_to(center)
+
+            # Convert to a dashed circle
+            dashed_circle = DashedVMobject(
+                circle_3d,
+                num_dashes=60,
+                dashed_ratio=0.5,
+            )
+
+            dashed_circles.add(dashed_circle)
+
+        # Display the circles after the camera transition
+        self.play(
+            Create(dashed_circles),
+            run_time=2,
+        )
+
+        # Internally tangent arc in the YZ plane
+        unit = axes.x_axis.get_unit_size()
+
+        # Radius of the tangent circle in coordinate units
+        r_arc = 2.0 * r_condylar
+
+        # Center of the internally tangent circle
+        y_arc = 0.0
+        z_arc = z_condylar + np.sqrt(
+            (r_arc - r_condylar)**2 - y_condylar**2
+        )
+
+        # Range of the arc
+        y_start = -y_condylar - r_condylar / 2
+        y_end = y_condylar + r_condylar / 2
+
+        # Parametric representation of the lower arc
+        def condylar_arc_point(y):
+            z = z_arc - np.sqrt(
+                r_arc**2 - (y - y_arc)**2
+            )
+
+            return unit * np.array([
+                x_condylar,
+                y,
+                z
+            ])
+
+        condylar_arc = ParametricFunction(
+            condylar_arc_point,
+            t_range=[y_start, y_end, 0.01],
+            color=TEAL,
+            stroke_width=3.0
+        )
+
+        # Upper vertices of the polygon
+        P1 = unit * np.array([
+            x_condylar,
+            y_end,
+            l + R * 1.5
+        ])
+
+        P2 = unit * np.array([
+            x_condylar,
+            y_start,
+            l + R * 1.5
+        ])
+
+        # Closed polygon with a curved lower boundary
+        condylar_polygon = OpenGLVMobject()
+
+        condylar_polygon.set_points(
+            condylar_arc.points.copy()
+        )
+
+        # Subdivide straight edges
+        N_LINE_POINTS = 100
+
+        line1_points = np.linspace(
+            condylar_arc.get_end(),
+            P1,
+            N_LINE_POINTS + 1
+        )[1:]
+
+        line2_points = np.linspace(
+            P1,
+            P2,
+            N_LINE_POINTS + 1
+        )[1:]
+
+        line3_points = np.linspace(
+            P2,
+            condylar_arc.get_start(),
+            N_LINE_POINTS + 1
+        )[1:]
+
+        condylar_polygon.add_points_as_corners(
+            np.vstack([
+                line1_points,
+                line2_points,
+                line3_points
+            ])
+        )
+
+        condylar_polygon.close_path()
+
+        condylar_polygon.set_stroke(
+            color=TEAL,
+            width=2.0
+        )
+
+        condylar_polygon.set_fill(
+            color=TEAL,
+            opacity=0.15
+        )
+
+        # Display the polygon
+        self.play(
+            Create(condylar_polygon),
+            run_time=2
+        )
+
+        self.wait(1)
+
+
+        # Move the camera to an oblique 3D view
+        self.move_camera(
+            phi=FINAL_PHI,
+            theta=FINAL_THETA,
+            zoom=FINAL_ZOOM,
+            frame_center=1.5 * OUT,
+            run_time=3,
+            rate_func=smooth,
+        )
+
+        self.wait(1)
+
+
+        # ==========================================
+        # Progressive swept solid of condylar polygon
+        # ==========================================
+        N_STEPS = 100
+        N_ARC_POINTS = 60
+        N_LINE_SWEEP = 10
+        SOLID_COLOR = TEAL
+        SOLID_OPACITY = 0.65
+        SWEEP_RUN_TIME = 4
+
+        M_ref_3d = unit * np.array([0.0, 0.0, l])
+        condylar_polygon_ref = condylar_polygon.copy()
+
+        def midpoint_3d(a):
+            x, z = midpoint_xy(a)
+            return unit * np.array([x, 0.0, z])
+
+        # Orientation of the normal plane of the trajectory
+        def sweep_theta(a):
+            dx, dz = midpoint_prime(a)
+
+            # Tangent angle in the XZ plane
+            return np.arctan2(-dz, -dx)
+
+        # Transform a reference point into the normal plane
+        def transform_point(p, a):
+            angle = sweep_theta(a)
+            c, s = np.cos(angle), np.sin(angle)
+
+            rotation = np.array([
+                [c, 0.0, -s],
+                [0.0, 1.0, 0.0],
+                [s, 0.0, c],
+            ])
+
+            return midpoint_3d(a) + rotation @ (p - M_ref_3d)
+
+        # Cross-section perpendicular to the trajectory
+        def polygon_at(a):
+            return (
+                condylar_polygon_ref.copy()
+                .rotate(
+                    sweep_theta(a),
+                    axis=-UP,
+                    about_point=M_ref_3d
+                )
+                .shift(midpoint_3d(a) - M_ref_3d)
+            )
+
+        # Four boundary curves of the reference cross-section
+        def lower_edge(t):
+            return condylar_arc_point(interpolate(y_start, y_end, t))
+
+        def right_edge(t):
+            return interpolate(condylar_arc_point(y_end), P1, t)
+
+        def upper_edge(t):
+            return interpolate(P1, P2, t)
+
+        def left_edge(t):
+            return interpolate(P2, condylar_arc_point(y_start), t)
+
+        edges = [
+            (lower_edge, N_ARC_POINTS),
+            (right_edge, N_LINE_SWEEP),
+            (upper_edge, N_LINE_SWEEP),
+            (left_edge, N_LINE_SWEEP),
+        ]
+
+        # Precompute all sampled cross-sections on the CPU.
+        N_CHUNKS = 50
+        sweep_angles = np.linspace(alpha_max, alpha_min, N_STEPS + 1)
+        centers = np.array([midpoint_3d(a) for a in sweep_angles])
+        angles = np.array([sweep_theta(a) for a in sweep_angles])
+        c, s = np.cos(angles), np.sin(angles)
+        rotations = np.zeros((N_STEPS + 1, 3, 3))
+        rotations[:, 0, 0] = rotations[:, 2, 2] = c
+        rotations[:, 0, 2] = -s
+        rotations[:, 2, 0] = s
+        rotations[:, 1, 1] = 1
+
+        edge_meshes = []
+        for edge, n in edges:
+            local = np.array([edge(t) for t in np.linspace(0, 1, n + 1)]) - M_ref_3d
+            edge_meshes.append(np.einsum("aij,pj->api", rotations, local)
+                               + centers[:, None, :])
+
+        chunk_bounds = np.linspace(0, N_STEPS, N_CHUNKS + 1, dtype=int)
+        chunk_end_angles = sweep_angles[chunk_bounds[1:]]
+        sweep_strips = OpenGLGroup()
+
+        def make_surface(vertices):
+            # Reverse sweep axis to preserve the original surface winding.
+            vertices = vertices[::-1].copy()
+            nu, nv = np.array(vertices.shape[:2]) - 1
+
+            def uv_func(u, v):
+                # Extrapolate at boundaries for OpenGLSurface normal sampling.
+                i = int(np.clip(np.floor(u), 0, nu - 1))
+                j = int(np.clip(np.floor(v), 0, nv - 1))
+                du, dv = u - i, v - j
+                return ((1-du)*(1-dv)*vertices[i, j]
+                        + du*(1-dv)*vertices[i+1, j]
+                        + (1-du)*dv*vertices[i, j+1]
+                        + du*dv*vertices[i+1, j+1])
+
+            return OpenGLSurface(
+                uv_func=uv_func, u_range=(0, nu), v_range=(0, nv),
+                resolution=(nu + 1, nv + 1), color=SOLID_COLOR,
+                opacity=0.0,
+            )
+
+        for i0, i1 in zip(chunk_bounds[:-1], chunk_bounds[1:]):
+            sweep_strips.add(OpenGLGroup(*[
+                make_surface(vertices[i0:i1+1]) for vertices in edge_meshes
+            ]))
+
+        start_cap = polygon_at(alpha_max).set_fill(
+            SOLID_COLOR, opacity=SOLID_OPACITY
+        ).set_stroke(width=0)
+        end_cap = polygon_at(alpha_min).set_fill(
+            SOLID_COLOR, opacity=SOLID_OPACITY
+        ).set_stroke(width=0)
+
+        sweep_alpha = ValueTracker(alpha_max)
+        moving_polygon = always_redraw(
+            lambda: polygon_at(sweep_alpha.get_value())
+            .set_fill(SOLID_COLOR, opacity=SOLID_OPACITY)
+            .set_stroke(color=SOLID_COLOR, width=2.0)
+        )
+
+        # Only update strips whose visibility has changed.
+        revealed = 0
+
+        def update_sweep(mob):
+            nonlocal revealed
+            a = sweep_alpha.get_value()
+            count = int(np.clip(np.searchsorted(
+                -chunk_end_angles, -a + 1e-10, side="right"
+            ), 0, N_CHUNKS))
+            for i in range(revealed, count):
+                for surface in mob[i]:
+                    surface.set_opacity(SOLID_OPACITY)
+            for i in range(count, revealed):
+                for surface in mob[i]:
+                    surface.set_opacity(0.0)
+            revealed = count
+
+        sweep_strips.add_updater(update_sweep, call_updater=True)
+
+        # Begin only after the polygon and oblique camera view are shown.
+        self.remove(condylar_polygon)
+        self.add(sweep_alpha, start_cap, sweep_strips, moving_polygon)
+        self.play(
+            sweep_alpha.animate.set_value(alpha_min),
+            run_time=SWEEP_RUN_TIME,
+            rate_func=linear,
+        )
+
+        # Keep the precomputed surfaces and close the final section.
+        sweep_strips.update(0)
+        sweep_strips.clear_updaters()
+        for strip in sweep_strips:
+            for surface in strip:
+                surface.set_opacity(SOLID_OPACITY)
+        moving_polygon.clear_updaters()
+        self.remove(sweep_alpha, moving_polygon, start_cap, sweep_strips)
+        condylar_solid = OpenGLGroup(start_cap, sweep_strips, end_cap)
+        self.add(condylar_solid)
+        self.wait(1)
+
+        self.begin_ambient_camera_rotation(rate=0.6)
+        self.wait(10)
+        self.stop_ambient_camera_rotation()
+
+
