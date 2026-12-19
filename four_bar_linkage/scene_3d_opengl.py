@@ -752,11 +752,12 @@ class CrossedFourBar(ThreeDScene):
         # Range of the arc
         y_start = -y_condylar - r_condylar / 2
         y_end = y_condylar + r_condylar / 2
+        z_eps = 1
 
         # Parametric representation of the lower arc
         def condylar_arc_point(y):
             z = z_arc - np.sqrt(
-                r_arc**2 - (y - y_arc)**2
+                r_arc**2 - (y - y_arc)**2 + z_eps
             )
 
             return unit * np.array([
