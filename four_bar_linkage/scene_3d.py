@@ -670,13 +670,13 @@ class CrossedFourBar(ThreeDScene):
         P1 = unit * np.array([
             x_condylar,
             y_end,
-            z_condylar * 2
+            l + R * 1.5
         ])
 
         P2 = unit * np.array([
             x_condylar,
             y_start,
-            z_condylar * 2
+            l + R * 1.5
         ])
 
         # Closed polygon with a curved lower boundary
